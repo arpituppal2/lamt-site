@@ -1,8 +1,10 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { usePathname } from 'next/navigation';
 
 export default function DarkModeToggle() {
+  const pathname = usePathname();
   const [dark, setDark] = useState(false);
   const [mounted, setMounted] = useState(false);
 
@@ -22,14 +24,14 @@ export default function DarkModeToggle() {
     localStorage.setItem('lamt-theme', next ? 'dark' : 'light');
   };
 
-  if (!mounted) return null;
+  if (!mounted || pathname.startsWith('/live')) return null;
 
   return (
     <button
       type="button"
       onClick={toggle}
       aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}
-      className="fixed bottom-6 right-6 z-40 flex h-14 w-14 items-center justify-center border-2 border-[var(--ucla-gold)] bg-[var(--ucla-blue-deep)] text-white transition-transform hover:scale-105"
+      className="fixed bottom-6 right-6 z-40 flex h-14 w-14 items-center justify-center border-2 border-[var(--ucla-gold)] bg-[var(--ucla-blue)] text-white transition-transform hover:scale-105"
     >
       {dark ? (
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>

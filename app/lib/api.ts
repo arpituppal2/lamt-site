@@ -1,8 +1,14 @@
-import type { ContactMessage, Reply, ScheduleItem, Update, LiveChat, ChatMessage, User } from "../live/types";
+import type { ScheduleItem, Update, LiveChat, User, SiteConfig, TournamentMode, AudienceRole } from "../live/types";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || "";
+export const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || "";
+export const CALENDAR_ICS_URL = `${API_BASE}/api/calendar/event.ics`;
 
-export const WS_BASE = API_BASE.replace(/^https?:\/\//, (m) => (m === 'https://' ? 'wss://' : 'ws://'));
+const PRODUCTION_WS_BASE = "wss://lamt-site-production.up.railway.app";
+export const WS_BASE =
+  process.env.NEXT_PUBLIC_WS_BASE_URL ||
+  (API_BASE
+    ? API_BASE.replace(/^https?:\/\//, (m) => (m === "https://" ? "wss://" : "ws://"))
+    : PRODUCTION_WS_BASE);
 
 export class ApiError extends Error {
   status: number;
@@ -49,10 +55,6 @@ function formatUpdateTime(iso: string): string {
   return new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 }
 
-function formatMessageTime(iso: string): string {
-  return new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-}
-
 interface ServerAnnouncement {
   id: number;
   title: string | null;
@@ -73,18 +75,42 @@ interface ServerScheduleItem {
   position: number | null;
 }
 
-interface ServerMessage {
-  id: number;
-  name: string;
-  email: string;
-  message: string;
-  resolved: boolean;
-  replies: Reply[];
-  created_at: string;
+export function serverUpdateToUpdate(item: ServerAnnouncement): Update {
+  return {
+    id: item.id,
+    timestamp: formatUpdateTime(item.created_at),
+    title: item.title || undefined,
+    body: item.body,
+    priority: item.priority || "normal",
+  };
 }
 
-export function serverUpdateToUpdate(item: ServerAnnouncement): Update {
-  return { id: item.id, timestamp: formatUpdateTime(item.created_at), title: item.title || undefined, body: item.body };
+export interface LiveStateResponse {
+  serverTime: string;
+  siteConfig: SiteConfig;
+  settings: Record<string, string>;
+  schedule: ScheduleItem[];
+  announcements: Update[];
+}
+
+export interface AdminTelemetry {
+  pushSubscribers: number;
+  studentPushSubscribers: number;
+  studentPushByRole?: {
+    competitor: number;
+    coach: number;
+    parent: number;
+    all: number;
+  };
+  adminPushSubscribers: number;
+  waitingChats: number;
+  activeChats: number;
+  openTickets: number;
+  arrivalPlanBreakdown?: {
+    total: number;
+    byMethod: Record<string, number>;
+    byWindow: Record<string, number>;
+  };
 }
 
 export function serverScheduleToSchedule(item: ServerScheduleItem): ScheduleItem {
@@ -101,28 +127,21 @@ export function serverScheduleToSchedule(item: ServerScheduleItem): ScheduleItem
   };
 }
 
-export function serverMessageToMessage(item: ServerMessage): ContactMessage {
-  return {
-    id: item.id,
-    name: item.name,
-    email: item.email,
-    message: item.message,
-    timestamp: formatMessageTime(item.created_at),
-    resolved: item.resolved,
-    replies: item.replies || [],
-  };
-}
-
 interface ServerSubscriber {
   id: number;
   email: string;
   consent_at: string;
   unsubscribed_at: string | null;
+  unsubscribe_url?: string;
 }
 
 export const api = {
   subscribe: (email: string) => apiFetch<{ status: "ok" | "already" | "back" }>("/subscribe", { method: "POST", body: JSON.stringify({ email }) }),
   getSubscribers: () => apiFetch<{ subscribers: ServerSubscriber[] }>("/subscribers"),
+  deleteSubscriber: (id: number) =>
+    apiFetch<{ status: string }>(`/subscribers/${id}`, { method: "DELETE" }),
+  unsubscribe: (token: string) =>
+    apiFetch<{ status: string }>("/unsubscribe", { method: "POST", body: JSON.stringify({ token }) }),
   getSession: () => apiFetch<{ authed: boolean; user?: { id: number; name: string; role: string } }>("/session"),
   login: (password: string, name: string) =>
     apiFetch<{ ok: boolean; user: { id: number; name: string; role: string } }>("/login", {
@@ -135,14 +154,14 @@ export const api = {
     const data = await apiFetch<{ announcements: ServerAnnouncement[] }>("/announcements");
     return data.announcements.map(serverUpdateToUpdate);
   },
-  postAnnouncement: (title: string, body: string) =>
+  postAnnouncement: (title: string, body: string, notify = true) =>
     apiFetch<{ announcement: ServerAnnouncement }>("/announcements", {
       method: "POST",
-      body: JSON.stringify({ title: title || undefined, body }),
+      body: JSON.stringify({ title: title || undefined, body, notify }),
     }),
   deleteAnnouncement: (id: number) =>
     apiFetch<{ status: string }>(`/announcements/${id}`, { method: "DELETE" }),
-  editAnnouncement: (id: number, patch: { title?: string; body?: string }) =>
+  editAnnouncement: (id: number, patch: { title?: string; body?: string; notify?: boolean }) =>
     apiFetch<{ announcement: ServerAnnouncement }>(`/announcements/${id}`, {
       method: "PATCH",
       body: JSON.stringify(patch),
@@ -178,7 +197,7 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ time: item.time, end: item.end, event: item.event, location: item.location }),
     }),
-  patchScheduleItem: (id: number, patch: Partial<ScheduleItem> & { adjustmentReason?: string }) =>
+  patchScheduleItem: (id: number, patch: Partial<ScheduleItem> & { adjustmentReason?: string; notify?: boolean }) =>
     apiFetch<{ item: ServerScheduleItem }>(`/schedule/${id}`, {
       method: "PATCH",
       body: JSON.stringify({
@@ -189,6 +208,7 @@ export const api = {
         ...(patch.originalTime !== undefined ? { originalTime: patch.originalTime || null } : {}),
         ...(patch.originalEnd !== undefined ? { originalEnd: patch.originalEnd || null } : {}),
         ...(patch.adjustmentReason !== undefined ? { adjustmentReason: patch.adjustmentReason } : {}),
+        ...(patch.notify !== undefined ? { notify: patch.notify } : {}),
       }),
     }),
   deleteScheduleItem: (id: number) =>
@@ -199,34 +219,137 @@ export const api = {
       body: JSON.stringify({ order }),
     }),
 
-  getMessages: async () => {
-    const data = await apiFetch<{ messages: ServerMessage[] }>("/messages");
-    return data.messages.map(serverMessageToMessage);
-  },
-  postMessage: (name: string, email: string, message: string) =>
-    apiFetch<{ id: number }>("/messages", { method: "POST", body: JSON.stringify({ name, email, message }) }),
-  patchMessageResolved: (id: number, resolved: boolean) =>
-    apiFetch<{ status: string }>(`/messages/${id}`, { method: "PATCH", body: JSON.stringify({ resolved }) }),
-  patchMessageReply: (id: number, body: string) =>
-    apiFetch<{ status: string }>(`/messages/${id}`, { method: "PATCH", body: JSON.stringify({ reply: { body } }) }),
-  deleteMessage: (id: number) =>
-    apiFetch<{ status: string }>(`/messages/${id}`, { method: "DELETE" }),
-
   startChat: (name: string, email?: string) =>
-    apiFetch<{ chat: LiveChat; position: number }>("/chat/start", {
+    apiFetch<{ chat: LiveChat; position: number; socketToken: string }>("/chat/start", {
       method: "POST",
       body: JSON.stringify({ name, email: email || undefined }),
     }),
   getChat: (id: number) =>
-    apiFetch<{ chat: LiveChat; position: number }>(`/chat/${id}`),
+    apiFetch<{ chat: LiveChat; position: number; socketToken: string }>(`/chat/${id}`),
   sendChatMessage: (id: number, body: string) =>
     apiFetch<{ status: string }>(`/chat/${id}`, { method: "POST", body: JSON.stringify({ body }) }),
   getChats: () =>
     apiFetch<{ waitingCount: number; queue: LiveChat[]; active: LiveChat[] }>("/chats"),
   claimChat: (id: number) =>
-    apiFetch<{ status: string }>(`/chat/${id}/claim`, { method: "POST" }),
+    apiFetch<{ status: string; claimedBy?: string | null }>(`/chat/${id}/claim`, { method: "POST" }),
+  unclaimChat: (id: number) =>
+    apiFetch<{ status: string }>(`/chat/${id}/unclaim`, { method: "POST" }),
   sendStaffMessage: (id: number, body: string) =>
     apiFetch<{ status: string }>(`/chat/${id}/staff`, { method: "POST", body: JSON.stringify({ body }) }),
   closeChat: (id: number) =>
     apiFetch<{ status: string }>(`/chat/${id}/close`, { method: "POST" }),
+
+  getPushVapidKey: () =>
+    apiFetch<{ publicKey: string }>("/push/vapid-key"),
+  subscribePush: (subscription: {
+    endpoint: string;
+    keys: { p256dh: string; auth: string };
+    role?: "student" | "admin";
+    audienceRole?: AudienceRole;
+    topic_tournament?: boolean;
+    topic_daily?: boolean;
+  }) =>
+    apiFetch<{ status: string; role?: string; audienceRole?: AudienceRole }>("/push/subscribe", {
+      method: "POST",
+      body: JSON.stringify(subscription),
+    }),
+  unsubscribePush: (endpoint: string) =>
+    apiFetch<{ status: string }>("/push/unsubscribe", {
+      method: "POST",
+      body: JSON.stringify({ endpoint }),
+    }),
+  broadcastPush: (payload: {
+    title?: string;
+    body: string;
+    severity?: "standard" | "schedule_change" | "urgent";
+    audienceRole?: AudienceRole;
+    sendPush?: boolean;
+  }) =>
+    apiFetch<{ announcement: ServerAnnouncement; pushStats: { targeted: number; sent: number; pruned: number } }>("/push/broadcast", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  submitArrivalPlan: (payload: {
+    role: "competitor" | "coach" | "parent";
+    arrivalMethod: string;
+    arrivalWindow: string;
+  }) =>
+    apiFetch<{ status: string }>("/arrival-plan", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  getLiveState: async (): Promise<LiveStateResponse> => {
+    try {
+      const raw = await apiFetch<{
+        serverTime: string;
+        siteConfig: SiteConfig;
+        settings: Record<string, string>;
+        schedule: ServerScheduleItem[];
+        announcements: ServerAnnouncement[];
+      }>("/api/live/state");
+      return {
+        serverTime: raw.serverTime,
+        siteConfig: raw.siteConfig,
+        settings: raw.settings || {},
+        schedule: (raw.schedule || []).map(serverScheduleToSchedule),
+        announcements: (raw.announcements || []).map(serverUpdateToUpdate),
+      };
+    } catch {
+      const [schedRes, annRes, setRes] = await Promise.all([
+        apiFetch<{ schedule: ServerScheduleItem[] }>("/schedule"),
+        apiFetch<{ announcements: ServerAnnouncement[] }>("/announcements"),
+        apiFetch<{ settings: Record<string, string> }>("/settings"),
+      ]);
+      const settings = setRes.settings || {};
+      const sm = settings.site_mode;
+      const mode: TournamentMode =
+        sm === "countdown"
+          ? "PRE_LAUNCH"
+          : sm === "tournament"
+            ? "LIVE_DAY"
+            : sm === "post_event"
+              ? "POST_EVENT"
+              : "OFFSEASON";
+      return {
+        serverTime: new Date().toISOString(),
+        siteConfig: {
+          mode,
+          eventName: settings.tournament_name || "LAMT Gold 2027",
+          targetTimestamp: settings.tournament_date || "",
+          offseasonSubtitle: "",
+          showArrivalPrompt: false,
+        },
+        settings,
+        schedule: (schedRes.schedule || []).map(serverScheduleToSchedule),
+        announcements: (annRes.announcements || []).map(serverUpdateToUpdate),
+      };
+    }
+  },
+
+  updateSiteConfig: (patch: Partial<SiteConfig> & { mode?: TournamentMode }) =>
+    apiFetch<{ siteConfig: SiteConfig; siteMode: string }>("/site-config", {
+      method: "PATCH",
+      body: JSON.stringify(patch),
+    }),
+
+  cascadeSchedule: (payload: {
+    startId: number;
+    offsetMinutes: number;
+    reason?: string;
+    publishUpdate?: boolean;
+    sendPush?: boolean;
+  }) =>
+    apiFetch<{
+      status: string;
+      updatedCount: number;
+      schedule: ServerScheduleItem[];
+      announcement: ServerAnnouncement | null;
+    }>("/schedule/cascade", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  getTelemetry: () => apiFetch<AdminTelemetry>("/admin/telemetry"),
 };

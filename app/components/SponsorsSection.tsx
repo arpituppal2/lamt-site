@@ -2,6 +2,7 @@
 
 import Image from 'next/image';
 import type { Tier } from '../lib/sponsors';
+import CopyEmailLine from './CopyEmailLine';
 
 const TIER_CONFIG: Record<Tier, {
   label: string;
@@ -30,7 +31,7 @@ export default function SponsorsSection({
       <div className="page-hero">
         <h2 className="page-title">Our Sponsors</h2>
         <p className="page-summary mt-5">
-          LAMT 2026 is made possible by the generous support of our sponsors.
+          LAMT is made possible through the generous support of our corporate partners and community sponsors.
         </p>
       </div>
 
@@ -76,15 +77,21 @@ export default function SponsorsSection({
         <div className="section-row">
           <h3 className="section-title">Sponsor LAMT</h3>
           <div>
-            <p className="section-copy mb-6">Interested in sponsoring LAMT? Download the packet or email us.</p>
+            <p className="section-copy mb-6">
+              Partner with UCLA’s premier student-run math competition to support free STEM access and connect with top pre-college talent. Download our 2026–27 prospectus or contact our team.
+            </p>
             <div className="flex flex-wrap gap-3">
               <a href="/sponsorships" className="btn-filled">
                 Sponsorship Packet
               </a>
-              <a href="mailto:info@lamt.net" className="btn-outline">
+              <a
+                href="mailto:info@lamt.net?subject=LAMT%202027%20Sponsorship%20Inquiry"
+                className="btn-outline"
+              >
                 Contact Us
               </a>
             </div>
+            <CopyEmailLine />
           </div>
         </div>
       )}

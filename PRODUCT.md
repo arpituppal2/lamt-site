@@ -40,7 +40,7 @@ A free, national-stage, UCLA-hosted team math tournament open to any student in 
 **Confirmed capabilities**
 
 - Public pages: home, archive, rules, FAQ, about/privacy, tournament recap, and the tournament-day live page.
-- Email capture from the homepage section and a timed popup; a tokenized unsubscribe endpoint exists server-side.
+- Email capture from the homepage section; a tokenized unsubscribe link is generated per subscriber in the admin panel.
 - Live announcements with create/edit/delete from the admin panel.
 - Schedule management with original times and adjustment reasons surfaced to attendees.
 - Contact inbox with replies and resolved status.
@@ -65,7 +65,7 @@ A free, national-stage, UCLA-hosted team math tournament open to any student in 
 
 - The exact date, venue, and format of the next tournament.
 - Whether and how to message the organization's nonprofit and international-expansion direction publicly; the approved refresh doc describes it as the founder's direction, not yet a public claim.
-- Email provider, send cadence, and how unsubscribe links get generated and included.
+- Email provider and send cadence. Unsubscribe links are generated in the admin panel and must be included manually until sending is automated.
 - A formal accessibility standard has not been set; the site still needs to work for students and parents on phones at the venue.
 
 ## Brand Commitments

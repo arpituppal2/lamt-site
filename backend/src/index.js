@@ -3,13 +3,15 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
 import express from 'express';
-import { WebSocketServer } from 'ws';
+import { WebSocket, WebSocketServer } from 'ws';
+import * as webpush from 'web-push';
 import pool from './db.js';
 import {
   signSession,
   sessionCookie,
   clearCookie,
   readSessionCookie,
+  readSessionValue,
   requireAdmin,
   requireStaff,
   enforceSessionRevocation,
@@ -21,19 +23,19 @@ import {
   csrfCookie,
   clientIp,
   limitSubscribe,
-  limitMessage,
   limitLogin,
+  limitChatStart,
   limitChat,
   limitUnsubscribe,
   limitSession,
-  makeUnsubscribeToken,
   verifyUnsubscribeToken,
+  makeUnsubscribeToken,
   makeChatToken,
   verifyChatToken,
   tokenHash,
   revokeSession,
 } from './auth.js';
-import { checkProfanity, hasProfanity } from './profanity.js';
+import { hasProfanity } from './profanity.js';
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -91,14 +93,33 @@ const CACHE_TTL = {
   schedule: 5 * 60 * 1000,   // 5 minutes
   announcements: 5 * 60 * 1000,
   settings: 5 * 60 * 1000,
+  liveState: 30 * 1000,      // 30 seconds
   health: 30 * 1000,         // 30 seconds
 };
+
+function invalidateLiveCaches(kind) {
+  if (kind) cacheInvalidate(kind);
+  cacheInvalidate('live:state');
+}
 
 const app = express();
 app.disable('x-powered-by');
 app.use(express.json());
 
 app.set('trust proxy', 2);
+
+const CHAT_SOCKET_PROTOCOL = 'lamt-chat';
+const CHAT_SOCKET_TOKEN_PREFIX = 'lamt-chat-token.';
+const chatClients = new Map(); // chatId -> Set of WebSocket clients
+
+function broadcastChat(chatId, data) {
+  const clients = chatClients.get(chatId);
+  if (!clients) return;
+  const message = JSON.stringify(data);
+  for (const client of clients) {
+    if (client.readyState === WebSocket.OPEN) client.send(message);
+  }
+}
 
 app.use((req, res, next) => {
   const origin = req.headers.origin;
@@ -140,7 +161,7 @@ app.use((req, res, next) => {
   res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   res.setHeader(
     'Content-Security-Policy',
-    "default-src 'self'; frame-ancestors 'none'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self';",
+    "default-src 'self'; frame-ancestors 'none'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; script-src 'self' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net;",
   );
   next();
 });
@@ -163,28 +184,22 @@ app.get('/health', (req, res) => {
 app.post('/subscribe', limitSubscribe, csrfProtection, async (req, res) => {
   const email = String(req.body?.email || '').trim().toLowerCase();
   if (!validateEmail(email)) return res.status(400).json({ error: 'invalid email' });
-  if (hasProfanity(email)) return res.status(400).json({ error: 'invalid email' });
   try {
-    const result = await withDbRetry('subscribe', async () => {
-      const existing = await pool.query('SELECT id, unsubscribed_at FROM subscribers WHERE email = $1', [email]);
-      if (existing.rows.length > 0) {
-        const row = existing.rows[0];
-        if (row.unsubscribed_at) {
-          await pool.query(
-            'UPDATE subscribers SET unsubscribed_at = NULL, consent_at = now() WHERE id = $1',
-            [row.id],
-          );
-          return { status: 'back' };
-        }
-        return { status: 'already' };
-      }
-      const inserted = await pool.query(
-        'INSERT INTO subscribers (email, consent_at) VALUES ($1, now()) RETURNING id',
+    // Single upsert: concurrent first-time submits can no longer race between SELECT and INSERT.
+    // xmax = 0 means a fresh insert; a non-zero xmax means the ON CONFLICT branch ran.
+    const result = await withDbRetry('subscribe', () =>
+      pool.query(
+        `INSERT INTO subscribers (email, consent_at) VALUES ($1, now())
+         ON CONFLICT (email) DO UPDATE
+           SET unsubscribed_at = NULL, consent_at = now()
+           WHERE subscribers.unsubscribed_at IS NOT NULL
+         RETURNING id, (xmax = 0) AS inserted`,
         [email],
-      );
-      return { status: 'ok', id: inserted.rows[0].id };
-    });
-    return res.json(result);
+      ),
+    );
+    if (result.rows.length === 0) return res.json({ status: 'already' });
+    const row = result.rows[0];
+    return res.json({ status: row.inserted ? 'ok' : 'back', id: row.id });
   } catch (err) {
     console.error('subscribe error', err.message);
     return res.status(500).json({ error: 'internal error' });
@@ -216,9 +231,27 @@ app.get('/subscribers', requireAdmin, limitSession, enforceSessionRevocation, as
     const result = await pool.query(
       'SELECT id, email, consent_at, unsubscribed_at FROM subscribers ORDER BY consent_at DESC, id DESC',
     );
-    return res.json({ subscribers: result.rows });
+    const subscribers = result.rows.map((row) => ({
+      ...row,
+      // Relative path: the admin resolves it against its own origin when copying.
+      unsubscribe_url: `/unsubscribe?token=${encodeURIComponent(makeUnsubscribeToken(row.email, new Date(row.consent_at).toISOString()))}`,
+    }));
+    return res.json({ subscribers });
   } catch (err) {
     console.error('subscribers error', err.message);
+    return res.status(500).json({ error: 'internal error' });
+  }
+});
+
+app.delete('/subscribers/:id', requireAdmin, csrfProtection, limitSession, enforceSessionRevocation, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'invalid id' });
+  try {
+    const result = await pool.query('DELETE FROM subscribers WHERE id = $1 RETURNING id', [id]);
+    if (result.rows.length === 0) return res.status(404).json({ error: 'not found' });
+    return res.json({ status: 'deleted' });
+  } catch (err) {
+    console.error('subscriber delete error', err.message);
     return res.status(500).json({ error: 'internal error' });
   }
 });
@@ -241,8 +274,265 @@ app.get('/announcements', async (req, res) => {
   }
 });
 
+// ---------- Web Push notifications ----------
+
+let vapidKeysCache = null;
+
+async function ensureVapidConfig() {
+  if (vapidKeysCache) return vapidKeysCache;
+  const subject = process.env.VAPID_SUBJECT || 'mailto:info@lamt.net';
+  if (process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY) {
+    vapidKeysCache = {
+      publicKey: process.env.VAPID_PUBLIC_KEY,
+      privateKey: process.env.VAPID_PRIVATE_KEY,
+    };
+    webpush.setVapidDetails(subject, vapidKeysCache.publicKey, vapidKeysCache.privateKey);
+    return vapidKeysCache;
+  }
+
+  const existing = await pool.query('SELECT public_key, private_key FROM push_config WHERE id = 1');
+  if (existing.rows.length > 0) {
+    vapidKeysCache = {
+      publicKey: existing.rows[0].public_key,
+      privateKey: existing.rows[0].private_key,
+    };
+  } else {
+    const generated = webpush.generateVAPIDKeys();
+    await pool.query(
+      'INSERT INTO push_config (id, public_key, private_key) VALUES (1, $1, $2) ON CONFLICT (id) DO NOTHING',
+      [generated.publicKey, generated.privateKey],
+    );
+    const reread = await pool.query('SELECT public_key, private_key FROM push_config WHERE id = 1');
+    vapidKeysCache = {
+      publicKey: reread.rows[0].public_key,
+      privateKey: reread.rows[0].private_key,
+    };
+  }
+
+  webpush.setVapidDetails(subject, vapidKeysCache.publicKey, vapidKeysCache.privateKey);
+  return vapidKeysCache;
+}
+
+function parse12hMinutes(str) {
+  const m = String(str || '').trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+  if (!m) return null;
+  let h = Number(m[1]);
+  const mins = Number(m[2]);
+  if (Number.isNaN(h) || Number.isNaN(mins) || h < 1 || h > 12 || mins < 0 || mins > 59) return null;
+  const period = m[3].toUpperCase();
+  if (period === 'AM') {
+    if (h === 12) h = 0;
+  } else if (h !== 12) {
+    h += 12;
+  }
+  return h * 60 + mins;
+}
+
+function format12hMinutes(totalMins) {
+  const normalized = ((Math.round(totalMins) % (24 * 60)) + 24 * 60) % (24 * 60);
+  const h24 = Math.floor(normalized / 60);
+  const mins = normalized % 60;
+  const period = h24 >= 12 ? 'PM' : 'AM';
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return `${h12}:${String(mins).padStart(2, '0')} ${period}`;
+}
+
+function mapSiteModeToEnum(siteMode) {
+  if (siteMode === 'countdown' || siteMode === 'PRE_LAUNCH') return 'PRE_LAUNCH';
+  if (siteMode === 'tournament' || siteMode === 'LIVE_DAY') return 'LIVE_DAY';
+  if (siteMode === 'post_event' || siteMode === 'POST_EVENT') return 'POST_EVENT';
+  return 'OFFSEASON';
+}
+
+function mapEnumToSiteMode(mode) {
+  if (mode === 'PRE_LAUNCH') return 'countdown';
+  if (mode === 'LIVE_DAY') return 'tournament';
+  if (mode === 'POST_EVENT') return 'post_event';
+  return 'offseason';
+}
+
+async function sendPushNotification({
+  title,
+  body,
+  url = '/live?tab=updates',
+  tag = 'lamt-live-update',
+  role = 'student',
+  audienceRole = 'all',
+  topic = 'tournament',
+}) {
+  try {
+    await ensureVapidConfig();
+    let subs;
+    if (role === 'admin') {
+      subs = await pool.query("SELECT id, endpoint, p256dh, auth FROM push_subscriptions WHERE role = 'admin'");
+    } else if (topic === 'daily') {
+      subs = await pool.query("SELECT id, endpoint, p256dh, auth FROM push_subscriptions WHERE role = 'student' AND topic_daily = true");
+    } else if (audienceRole && audienceRole !== 'all') {
+      subs = await pool.query(
+        "SELECT id, endpoint, p256dh, auth FROM push_subscriptions WHERE role = 'student' AND topic_tournament = true AND audience_role = $1",
+        [audienceRole],
+      );
+    } else {
+      subs = await pool.query("SELECT id, endpoint, p256dh, auth FROM push_subscriptions WHERE role = 'student' AND topic_tournament = true");
+    }
+    if (subs.rows.length === 0) return { targeted: 0, sent: 0, pruned: 0 };
+
+    const payload = JSON.stringify({ title, body, url, tag });
+    const staleIds = [];
+    let sent = 0;
+
+    // Batch fan-out in chunks of 100 concurrent promises
+    const CHUNK_SIZE = 100;
+    for (let i = 0; i < subs.rows.length; i += CHUNK_SIZE) {
+      const chunk = subs.rows.slice(i, i + CHUNK_SIZE);
+      await Promise.allSettled(
+        chunk.map(async (row) => {
+          try {
+            await webpush.sendNotification(
+              {
+                endpoint: row.endpoint,
+                keys: { p256dh: row.p256dh, auth: row.auth },
+              },
+              payload,
+            );
+            sent += 1;
+          } catch (err) {
+            if (err && (err.statusCode === 404 || err.statusCode === 410)) {
+              staleIds.push(row.id);
+            }
+          }
+        }),
+      );
+    }
+
+    if (staleIds.length > 0) {
+      await pool.query('DELETE FROM push_subscriptions WHERE id = ANY($1::int[])', [staleIds]);
+    }
+    return { targeted: subs.rows.length, sent, pruned: staleIds.length };
+  } catch (err) {
+    console.error('push broadcast error', err.message);
+    return { targeted: 0, sent: 0, pruned: 0 };
+  }
+}
+
+app.get('/push/vapid-key', async (req, res) => {
+  try {
+    const { publicKey } = await ensureVapidConfig();
+    return res.json({ publicKey });
+  } catch (err) {
+    console.error('push key error', err.message);
+    return res.status(500).json({ error: 'internal error' });
+  }
+});
+
+app.post('/push/subscribe', limitSubscribe, csrfProtection, async (req, res) => {
+  const { endpoint, keys, role, audienceRole = 'all', topic_tournament, topic_daily } = req.body || {};
+  if (typeof endpoint !== 'string' || !keys || typeof keys.p256dh !== 'string' || typeof keys.auth !== 'string') {
+    return res.status(400).json({ error: 'valid push subscription required' });
+  }
+  try {
+    const parsed = new URL(endpoint);
+    if (parsed.protocol !== 'https:' && parsed.hostname !== 'localhost') {
+      return res.status(400).json({ error: 'https push endpoint required' });
+    }
+  } catch {
+    return res.status(400).json({ error: 'invalid endpoint url' });
+  }
+
+  // Only allow registering admin push subscriptions for authenticated staff/directors
+  let resolvedRole = 'student';
+  if (role === 'admin') {
+    const session = readSessionCookie(req);
+    if (!session || (session.userRole !== 'admin' && session.userRole !== 'volunteer')) {
+      return res.status(401).json({ error: 'staff authentication required for admin push registration' });
+    }
+    resolvedRole = 'admin';
+  }
+  const normalizedAudience = ['competitor', 'coach', 'parent', 'all'].includes(String(audienceRole))
+    ? String(audienceRole)
+    : 'all';
+  const nextTopicTournament = topic_tournament === false ? false : true;
+  const nextTopicDaily = topic_daily === true;
+
+  try {
+    await pool.query(
+      `INSERT INTO push_subscriptions (endpoint, p256dh, auth, role, audience_role, topic_tournament, topic_daily)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       ON CONFLICT (endpoint) DO UPDATE
+         SET p256dh = $2, auth = $3, role = $4, audience_role = $5, topic_tournament = $6, topic_daily = $7`,
+      [
+        endpoint.slice(0, 1000),
+        keys.p256dh.slice(0, 500),
+        keys.auth.slice(0, 500),
+        resolvedRole,
+        normalizedAudience,
+        nextTopicTournament,
+        nextTopicDaily,
+      ],
+    );
+    return res.status(201).json({ status: 'subscribed', role: resolvedRole, audienceRole: normalizedAudience });
+  } catch (err) {
+    console.error('push subscribe error', err.message);
+    return res.status(500).json({ error: 'internal error' });
+  }
+});
+
+app.post('/push/broadcast', requireAdmin, csrfProtection, async (req, res) => {
+  const { title, body, severity = 'standard', audienceRole = 'all', sendPush = true } = req.body || {};
+  if (typeof body !== 'string' || body.trim() === '') return res.status(400).json({ error: 'body required' });
+  if (hasProfanity(body) || (typeof title === 'string' && hasProfanity(title))) {
+    return res.status(400).json({ error: 'profanity not allowed' });
+  }
+  const normalizedSeverity = ['standard', 'schedule_change', 'urgent'].includes(String(severity))
+    ? String(severity)
+    : 'standard';
+  const normalizedAudience = ['all', 'competitor', 'coach', 'parent'].includes(String(audienceRole))
+    ? String(audienceRole)
+    : 'all';
+  try {
+    const result = await pool.query(
+      'INSERT INTO announcements (title, body, priority) VALUES ($1, $2, $3) RETURNING id, title, body, priority, created_at',
+      [typeof title === 'string' && title.trim() ? title.trim() : null, body.trim(), normalizedSeverity],
+    );
+    invalidateLiveCaches('announcements');
+    const created = result.rows[0];
+    let pushStats = { targeted: 0, sent: 0, pruned: 0 };
+    if (sendPush !== false) {
+      const prefix = normalizedSeverity === 'urgent' ? 'URGENT: ' : normalizedSeverity === 'schedule_change' ? 'Schedule Update: ' : '';
+      const rawTitle = (typeof title === 'string' && title.trim()) || 'LAMT Live Update';
+      pushStats = await sendPushNotification({
+        title: `${prefix}${rawTitle}`.slice(0, 120),
+        body: body.trim().slice(0, 220),
+        url: '/live?tab=updates',
+        tag: `lamt-announcement-${created.id}`,
+        role: 'student',
+        audienceRole: normalizedAudience,
+        topic: 'tournament',
+      });
+    }
+    return res.status(201).json({ announcement: created, pushStats, audienceRole: normalizedAudience });
+  } catch (err) {
+    console.error('push broadcast route error', err.message);
+    return res.status(500).json({ error: 'internal error' });
+  }
+});
+
+app.post('/push/unsubscribe', csrfProtection, async (req, res) => {
+  const { endpoint } = req.body || {};
+  if (typeof endpoint !== 'string' || !endpoint.trim()) {
+    return res.status(400).json({ error: 'endpoint required' });
+  }
+  try {
+    await pool.query('DELETE FROM push_subscriptions WHERE endpoint = $1', [endpoint.trim()]);
+    return res.json({ status: 'unsubscribed' });
+  } catch (err) {
+    console.error('push unsubscribe error', err.message);
+    return res.status(500).json({ error: 'internal error' });
+  }
+});
+
 app.post('/announcements', requireAdmin, csrfProtection, async (req, res) => {
-  const { title, body, priority = 'normal' } = req.body || {};
+  const { title, body, priority = 'normal', notify = true } = req.body || {};
   if (typeof body !== 'string' || body.trim() === '') return res.status(400).json({ error: 'body required' });
   if (hasProfanity(body) || (typeof title === 'string' && hasProfanity(title)))
     return res.status(400).json({ error: 'profanity not allowed' });
@@ -251,8 +541,17 @@ app.post('/announcements', requireAdmin, csrfProtection, async (req, res) => {
       'INSERT INTO announcements (title, body, priority) VALUES ($1, $2, $3) RETURNING id, title, body, priority, created_at',
       [typeof title === 'string' ? title : null, body, priority],
     );
-    cacheInvalidate('announcements');
-    return res.status(201).json({ announcement: result.rows[0] });
+    invalidateLiveCaches('announcements');
+    const created = result.rows[0];
+    if (notify !== false) {
+      void sendPushNotification({
+        title: (typeof title === 'string' && title.trim()) || 'LAMT Live Update',
+        body: body.trim().slice(0, 220),
+        url: '/live?tab=updates',
+        tag: `lamt-announcement-${created.id}`,
+      });
+    }
+    return res.status(201).json({ announcement: created });
   } catch (err) {
     console.error('announcement create error', err.message);
     return res.status(500).json({ error: 'internal error' });
@@ -261,7 +560,7 @@ app.post('/announcements', requireAdmin, csrfProtection, async (req, res) => {
 
 app.patch('/announcements/:id', requireAdmin, csrfProtection, async (req, res) => {
   const id = req.params.id;
-  const { title, body } = req.body || {};
+  const { title, body, notify = false } = req.body || {};
   if (typeof title !== 'string' && typeof body !== 'string') {
     return res.status(400).json({ error: 'title or body required' });
   }
@@ -278,8 +577,17 @@ app.patch('/announcements/:id', requireAdmin, csrfProtection, async (req, res) =
       'UPDATE announcements SET title = $1, body = $2 WHERE id = $3 RETURNING id, title, body, priority, created_at',
       [nextTitle, nextBody, id],
     );
-    cacheInvalidate('announcements');
-    return res.json({ announcement: result.rows[0] });
+    invalidateLiveCaches('announcements');
+    const updated = result.rows[0];
+    if (notify === true) {
+      void sendPushNotification({
+        title: (nextTitle && nextTitle.trim()) || 'LAMT Live Update',
+        body: String(nextBody).trim().slice(0, 220),
+        url: '/live?tab=updates',
+        tag: `lamt-announcement-${updated.id}`,
+      });
+    }
+    return res.json({ announcement: updated });
   } catch (err) {
     console.error('announcement update error', err.message);
     return res.status(500).json({ error: 'internal error' });
@@ -290,7 +598,7 @@ app.delete('/announcements/:id', requireAdmin, csrfProtection, async (req, res) 
   try {
     const result = await pool.query('DELETE FROM announcements WHERE id = $1 RETURNING id', [req.params.id]);
     if (result.rows.length === 0) return res.status(404).json({ error: 'not found' });
-    cacheInvalidate('announcements');
+    invalidateLiveCaches('announcements');
     return res.json({ status: 'deleted' });
   } catch (err) {
     console.error('announcement delete error', err.message);
@@ -326,7 +634,7 @@ app.post('/schedule', requireAdmin, csrfProtection, async (req, res) => {
       'INSERT INTO schedule_items (time, "end", event, location, position) VALUES ($1, $2, $3, $4, (SELECT COALESCE(MAX(position), 0) + 1 FROM schedule_items)) RETURNING id, time, "end", event, location, original_time, original_end, adjustment_reason, position',
       [time, end, event, location],
     );
-    cacheInvalidate('schedule');
+    invalidateLiveCaches('schedule');
     return res.status(201).json({ item: result.rows[0] });
   } catch (err) {
     console.error('schedule create error', err.message);
@@ -334,9 +642,100 @@ app.post('/schedule', requireAdmin, csrfProtection, async (req, res) => {
   }
 });
 
-app.patch('/schedule/:id', requireAdmin, csrfProtection, async (req, res) => {
+app.post('/schedule/cascade', requireAdmin, csrfProtection, async (req, res) => {
+  const { startId, offsetMinutes, reason = '', publishUpdate = false, sendPush = true } = req.body || {};
+  const offset = Number(offsetMinutes);
+  const startIdNum = Number(startId);
+  if (!Number.isInteger(startIdNum) || !Number.isFinite(offset) || offset === 0 || Math.abs(offset) > 240) {
+    return res.status(400).json({ error: 'valid startId and non-zero offsetMinutes (-240..240) required' });
+  }
+  let client;
+  try {
+    const allRes = await pool.query(
+      'SELECT id, time, "end", event, location, original_time, original_end, adjustment_reason, position FROM schedule_items ORDER BY position, id',
+    );
+    const items = allRes.rows;
+    const startIdx = items.findIndex((item) => item.id === startIdNum);
+    if (startIdx === -1) return res.status(404).json({ error: 'start row not found' });
+
+    const targetSlice = items.slice(startIdx);
+    const updates = [];
+    for (const row of targetSlice) {
+      const startMins = parse12hMinutes(row.time);
+      const endMins = parse12hMinutes(row.end);
+      if (startMins === null || endMins === null) {
+        return res.status(400).json({ error: `Cannot parse time for "${row.event}" (${row.time} – ${row.end})` });
+      }
+      const nextTime = format12hMinutes(startMins + offset);
+      const nextEnd = format12hMinutes(endMins + offset);
+      const origTime = row.original_time || row.time;
+      const origEnd = row.original_end || row.end;
+      const cleanReason = String(reason || '').trim();
+      const note = cleanReason || `${offset > 0 ? `+${offset}` : offset} min schedule adjustment`;
+      updates.push({
+        id: row.id,
+        time: nextTime,
+        end: nextEnd,
+        original_time: origTime,
+        original_end: origEnd,
+        adjustment_reason: note,
+      });
+    }
+
+    client = await pool.connect();
+    await client.query('BEGIN');
+    for (const u of updates) {
+      await client.query(
+        'UPDATE schedule_items SET time = $1, "end" = $2, original_time = $3, original_end = $4, adjustment_reason = $5 WHERE id = $6',
+        [u.time, u.end, u.original_time, u.original_end, u.adjustment_reason, u.id],
+      );
+    }
+    await client.query('COMMIT');
+    invalidateLiveCaches('schedule');
+
+    const refreshed = await pool.query(
+      'SELECT id, time, "end", event, location, original_time, original_end, adjustment_reason, position FROM schedule_items ORDER BY position, id',
+    );
+
+    let publishedAnnouncement = null;
+    if (publishUpdate === true) {
+      const firstRow = items[startIdx];
+      const deltaLabel = offset > 0 ? `delayed by ${offset} min` : `moved earlier by ${Math.abs(offset)} min`;
+      const annTitle = `Schedule Update: ${firstRow.event} & Later Rounds`;
+      const annBody = `${firstRow.event} and all following blocks are ${deltaLabel}.${
+        String(reason || '').trim() ? ` Reason: ${String(reason).trim()}` : ''
+      }`;
+      const annRes = await pool.query(
+        'INSERT INTO announcements (title, body, priority) VALUES ($1, $2, $3) RETURNING id, title, body, priority, created_at',
+        [annTitle, annBody, 'schedule_change'],
+      );
+      invalidateLiveCaches('announcements');
+      publishedAnnouncement = annRes.rows[0];
+      if (sendPush !== false) {
+        void sendPushNotification({
+          title: annTitle,
+          body: annBody.slice(0, 220),
+          url: '/live?tab=home',
+          tag: `lamt-cascade-${firstRow.id}`,
+          role: 'student',
+          topic: 'tournament',
+        });
+      }
+    }
+
+    return res.json({ status: 'cascaded', updatedCount: updates.length, schedule: refreshed.rows, announcement: publishedAnnouncement });
+  } catch (err) {
+    if (client) await client.query('ROLLBACK').catch(() => {});
+    console.error('schedule cascade error', err.message);
+    return res.status(500).json({ error: 'internal error' });
+  } finally {
+    if (client) client.release();
+  }
+});
+
+app.patch('/schedule/:id(\\d+)', requireAdmin, csrfProtection, async (req, res) => {
   const id = req.params.id;
-  const { time, end, event, location, originalTime, originalEnd, adjustmentReason, position } = req.body || {};
+  const { time, end, event, location, originalTime, originalEnd, adjustmentReason, position, notify = false } = req.body || {};
   try {
     const existing = await pool.query('SELECT * FROM schedule_items WHERE id = $1', [id]);
     if (existing.rows.length === 0) return res.status(404).json({ error: 'not found' });
@@ -364,7 +763,17 @@ app.patch('/schedule/:id', requireAdmin, csrfProtection, async (req, res) => {
        RETURNING id, time, "end", event, location, original_time, original_end, adjustment_reason, position`,
       [next.time, next.end, next.event, next.location, next.original_time, next.original_end, next.adjustment_reason, next.position, id],
     );
-    cacheInvalidate('schedule');
+    invalidateLiveCaches('schedule');
+    if (notify === true) {
+      void sendPushNotification({
+        title: `Schedule Update: ${next.event}`,
+        body: next.adjustment_reason
+          ? `${next.time} – ${next.end} · ${next.adjustment_reason}`
+          : `Updated to ${next.time} – ${next.end} (${next.location})`,
+        url: '/live?tab=home',
+        tag: `lamt-schedule-${id}`,
+      });
+    }
     return res.json({ item: result.rows[0] });
   } catch (err) {
     console.error('schedule update error', err.message);
@@ -372,11 +781,11 @@ app.patch('/schedule/:id', requireAdmin, csrfProtection, async (req, res) => {
   }
 });
 
-app.delete('/schedule/:id', requireAdmin, csrfProtection, async (req, res) => {
+app.delete('/schedule/:id(\\d+)', requireAdmin, csrfProtection, async (req, res) => {
   try {
     const result = await pool.query('DELETE FROM schedule_items WHERE id = $1 RETURNING id', [req.params.id]);
     if (result.rows.length === 0) return res.status(404).json({ error: 'not found' });
-    cacheInvalidate('schedule');
+    invalidateLiveCaches('schedule');
     return res.json({ status: 'deleted' });
   } catch (err) {
     console.error('schedule delete error', err.message);
@@ -389,78 +798,22 @@ app.patch('/schedule/reorder', requireAdmin, csrfProtection, async (req, res) =>
   if (!Array.isArray(order) || order.some((item) => typeof item.id !== 'number' || typeof item.position !== 'number')) {
     return res.status(400).json({ error: 'order must be an array of { id, position }' });
   }
+  let client;
   try {
-    await pool.query('BEGIN');
+    client = await pool.connect();
+    await client.query('BEGIN');
     for (const { id, position } of order) {
-      await pool.query('UPDATE schedule_items SET position = $1 WHERE id = $2', [position, id]);
+      await client.query('UPDATE schedule_items SET position = $1 WHERE id = $2', [position, id]);
     }
-    await pool.query('COMMIT');
-    cacheInvalidate('schedule');
+    await client.query('COMMIT');
+    invalidateLiveCaches('schedule');
     return res.json({ status: 'reordered' });
   } catch (err) {
-    await pool.query('ROLLBACK');
+    if (client) await client.query('ROLLBACK').catch(() => {});
     console.error('schedule reorder error', err.message);
     return res.status(500).json({ error: 'internal error' });
-  }
-});
-
-app.get('/messages', requireAdmin, limitSession, enforceSessionRevocation, async (req, res) => {
-  try {
-    const result = await pool.query('SELECT id, name, email, message, resolved, replies, created_at FROM messages ORDER BY created_at DESC');
-    return res.json({ messages: result.rows });
-  } catch (err) {
-    console.error('messages error', err.message);
-    return res.status(500).json({ error: 'internal error' });
-  }
-});
-
-app.post('/messages', limitMessage, csrfProtection, async (req, res) => {
-  const { name, email, message } = req.body || {};
-  if (!name || !validateEmail(email) || !message) return res.status(400).json({ error: 'name, valid email, message required' });
-  if (hasProfanity(name) || hasProfanity(message)) return res.status(400).json({ error: 'profanity not allowed' });
-  try {
-    const result = await pool.query(
-      'INSERT INTO messages (name, email, message) VALUES ($1, $2, $3) RETURNING id',
-      [String(name), String(email).trim().toLowerCase(), String(message)],
-    );
-    return res.status(201).json({ id: result.rows[0].id });
-  } catch (err) {
-    console.error('message create error', err.message);
-    return res.status(500).json({ error: 'internal error' });
-  }
-});
-
-app.patch('/messages/:id', requireAdmin, csrfProtection, async (req, res) => {
-  const id = req.params.id;
-  const body = req.body || {};
-  try {
-    const existing = await pool.query('SELECT resolved, replies FROM messages WHERE id = $1', [id]);
-    if (existing.rows.length === 0) return res.status(404).json({ error: 'not found' });
-    const current = existing.rows[0];
-
-    if (body.resolved !== undefined) {
-      if (typeof body.resolved !== 'boolean') return res.status(400).json({ error: 'resolved must be boolean' });
-      await pool.query('UPDATE messages SET resolved = $1 WHERE id = $2', [body.resolved, id]);
-      return res.json({ status: 'updated' });
-    }
-
-    if (body.reply) {
-      if (typeof body.reply.body !== 'string' || body.reply.body.trim() === '') {
-        return res.status(400).json({ error: 'reply.body required' });
-      }
-      const replies = current.replies || [];
-      const updated = [
-        ...replies,
-        { id: crypto.randomUUID(), body: String(body.reply.body), timestamp: new Date().toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) },
-      ];
-      await pool.query('UPDATE messages SET replies = $1 WHERE id = $2', [JSON.stringify(updated), id]);
-      return res.json({ status: 'updated' });
-    }
-
-    return res.status(400).json({ error: 'resolved or reply required' });
-  } catch (err) {
-    console.error('message update error', err.message);
-    return res.status(500).json({ error: 'internal error' });
+  } finally {
+    if (client) client.release();
   }
 });
 
@@ -472,14 +825,16 @@ function serializeChat(row, messages = []) {
     name: row.name,
     email: row.email,
     status: row.status,
+    claimedBy: row.claimed_by || null,
     createdAt: row.created_at,
     claimedAt: row.claimed_at,
     closedAt: row.closed_at,
     messages: messages.map((m) => ({
       id: m.id,
       sender: m.sender,
+      staffName: m.staff_name || m.staffName || undefined,
       body: m.body,
-      createdAt: m.created_at,
+      createdAt: m.created_at ?? m.createdAt,
     })),
   };
 }
@@ -495,11 +850,11 @@ async function computePosition(pool, chatId) {
   return result.rows[0].pos;
 }
 
-app.post('/chat/start', limitChat, csrfProtection, async (req, res) => {
+app.post('/chat/start', limitChatStart, csrfProtection, async (req, res) => {
   const { name, email } = req.body || {};
   if (!name || String(name).trim() === '') return res.status(400).json({ error: 'name required' });
   if (email && !validateEmail(email)) return res.status(400).json({ error: 'invalid email' });
-  if (hasProfanity(name) || (email && hasProfanity(email))) return res.status(400).json({ error: 'profanity not allowed' });
+  if (hasProfanity(name)) return res.status(400).json({ error: 'profanity not allowed' });
 
   // Bind chat token to logged-in user if present (admin/volunteer starting a chat)
   let userId = null;
@@ -508,7 +863,7 @@ app.post('/chat/start', limitChat, csrfProtection, async (req, res) => {
 
   try {
     const inserted = await pool.query(
-      'INSERT INTO live_chats (name, email) VALUES ($1, $2) RETURNING id, name, email, status, created_at, claimed_at, closed_at',
+      'INSERT INTO live_chats (name, email) VALUES ($1, $2) RETURNING id, name, email, status, claimed_by, created_at, claimed_at, closed_at',
       [String(name).trim().slice(0, 100), email ? String(email).trim().slice(0, 200) : null],
     );
     const chat = inserted.rows[0];
@@ -520,7 +875,7 @@ app.post('/chat/start', limitChat, csrfProtection, async (req, res) => {
       ...(priorCookies ? [].concat(priorCookies) : []),
       `lamt_chat_token=${chatToken}; Path=/; HttpOnly; SameSite=None; Secure; Max-Age=${24 * 60 * 60}`,
     ]);
-    return res.status(201).json({ chat: serializeChat(chat, []), position });
+    return res.status(201).json({ chat: serializeChat(chat, []), position, socketToken: chatToken });
   } catch (err) {
     console.error('chat start error', err.message);
     return res.status(500).json({ error: 'internal error' });
@@ -541,16 +896,17 @@ app.get('/chat/:id', limitChat, async (req, res) => {
   if (!verifyChatToken(chatToken, id, userId)) return res.status(401).json({ error: 'invalid or missing chat token' });
   try {
     const chatRes = await pool.query(
-      'SELECT id, name, email, status, created_at, claimed_at, closed_at FROM live_chats WHERE id = $1',
+      'SELECT id, name, email, status, claimed_by, created_at, claimed_at, closed_at FROM live_chats WHERE id = $1',
       [id],
     );
     if (chatRes.rows.length === 0) return res.status(404).json({ error: 'not found' });
     const msgRes = await pool.query(
-      'SELECT id, sender, body, created_at FROM live_chat_messages WHERE chat_id = $1 ORDER BY id ASC',
+      'SELECT id, sender, staff_name, body, created_at FROM live_chat_messages WHERE chat_id = $1 ORDER BY id ASC',
       [id],
     );
     const position = await computePosition(pool, Number(id));
-    return res.json({ chat: serializeChat(chatRes.rows[0], msgRes.rows), position });
+    const socketToken = makeChatToken(Number(id), userId);
+    return res.json({ chat: serializeChat(chatRes.rows[0], msgRes.rows), position, socketToken });
   } catch (err) {
     console.error('chat get error', err.message);
     return res.status(500).json({ error: 'internal error' });
@@ -574,14 +930,31 @@ app.post('/chat/:id', limitChat, csrfProtection, async (req, res) => {
   if (!verifyChatToken(chatToken, id, userId)) return res.status(401).json({ error: 'invalid or missing chat token' });
 
   try {
-    const chatRes = await pool.query('SELECT status FROM live_chats WHERE id = $1', [id]);
+    const chatRes = await pool.query('SELECT status, name FROM live_chats WHERE id = $1', [id]);
     if (chatRes.rows.length === 0) return res.status(404).json({ error: 'not found' });
     if (chatRes.rows[0].status === 'closed') return res.status(400).json({ error: 'chat closed' });
-    await pool.query(
-      'INSERT INTO live_chat_messages (chat_id, sender, body) VALUES ($1, $2, $3) RETURNING id',
-      [id, 'user', String(body).trim().slice(0, 2000)],
+    const cleanBody = String(body).trim().slice(0, 2000);
+    const inserted = await pool.query(
+      'INSERT INTO live_chat_messages (chat_id, sender, body) VALUES ($1, $2, $3) RETURNING id, created_at',
+      [id, 'user', cleanBody],
     );
-    broadcastChat(Number(id), { type: 'message', chatId: Number(id), sender: 'user', body, createdAt: new Date().toISOString() });
+    const message = inserted.rows[0];
+    broadcastChat(Number(id), {
+      type: 'message',
+      chatId: Number(id),
+      id: message.id,
+      sender: 'user',
+      body: cleanBody,
+      createdAt: message.created_at,
+    });
+    void sendPushNotification({
+      title: `Help Desk: ${chatRes.rows[0].name}`,
+      body: cleanBody.slice(0, 180),
+      url: '/admin?tab=livechat',
+      tag: `lamt-desk-${id}`,
+      role: 'admin',
+      topic: 'admin',
+    });
     return res.json({ status: 'sent' });
   } catch (err) {
     console.error('chat send error', err.message);
@@ -592,20 +965,26 @@ app.post('/chat/:id', limitChat, csrfProtection, async (req, res) => {
 app.get('/chats', requireStaff, limitSession, enforceSessionRevocation, async (req, res) => {
   try {
     const waitingRes = await pool.query(
-      "SELECT id, name, email, status, created_at, claimed_at, closed_at FROM live_chats WHERE status = 'waiting' ORDER BY created_at ASC",
+      "SELECT id, name, email, status, claimed_by, created_at, claimed_at, closed_at FROM live_chats WHERE status = 'waiting' ORDER BY created_at ASC",
     );
     const activeRes = await pool.query(
-      "SELECT id, name, email, status, created_at, claimed_at, closed_at FROM live_chats WHERE status = 'active' ORDER BY claimed_at DESC",
+      "SELECT id, name, email, status, claimed_by, created_at, claimed_at, closed_at FROM live_chats WHERE status = 'active' ORDER BY claimed_at DESC",
     );
     const ids = [...waitingRes.rows, ...activeRes.rows].map((r) => r.id);
     let messagesByChat = {};
     if (ids.length > 0) {
       const msgRes = await pool.query(
-        'SELECT chat_id, id, sender, body, created_at FROM live_chat_messages WHERE chat_id = ANY($1) ORDER BY id ASC',
+        'SELECT chat_id, id, sender, staff_name, body, created_at FROM live_chat_messages WHERE chat_id = ANY($1) ORDER BY id ASC',
         [ids],
       );
       messagesByChat = msgRes.rows.reduce((acc, m) => {
-        (acc[m.chat_id] = acc[m.chat_id] || []).push({ id: m.id, sender: m.sender, body: m.body, createdAt: m.created_at });
+        (acc[m.chat_id] = acc[m.chat_id] || []).push({
+          id: m.id,
+          sender: m.sender,
+          staff_name: m.staff_name,
+          body: m.body,
+          createdAt: m.created_at,
+        });
         return acc;
       }, {});
     }
@@ -623,16 +1002,35 @@ app.get('/chats', requireStaff, limitSession, enforceSessionRevocation, async (r
 
 app.post('/chat/:id/claim', requireStaff, csrfProtection, async (req, res) => {
   const id = req.params.id;
+  const session = readSessionCookie(req);
+  const staffName = session?.userName ? String(session.userName).slice(0, 100) : null;
   try {
     const result = await pool.query(
-      "UPDATE live_chats SET status = 'active', claimed_at = now() WHERE id = $1 AND status = 'waiting' RETURNING id",
-      [id],
+      "UPDATE live_chats SET status = 'active', claimed_at = COALESCE(claimed_at, now()), claimed_by = $2 WHERE id = $1 AND status <> 'closed' RETURNING id, claimed_by",
+      [id, staffName],
     );
-    if (result.rows.length === 0) return res.status(404).json({ error: 'not found or already claimed' });
-    broadcastChat(Number(id), { type: 'chat_status_changed', chatId: Number(id), status: 'active' });
-    return res.json({ status: 'claimed' });
+    if (result.rows.length === 0) return res.status(404).json({ error: 'not found or closed' });
+    const nextClaimedBy = result.rows[0].claimed_by || staffName;
+    broadcastChat(Number(id), { type: 'chat_status_changed', chatId: Number(id), status: 'active', claimedBy: nextClaimedBy });
+    return res.json({ status: 'claimed', claimedBy: nextClaimedBy });
   } catch (err) {
     console.error('chat claim error', err.message);
+    return res.status(500).json({ error: 'internal error' });
+  }
+});
+
+app.post('/chat/:id/unclaim', requireStaff, csrfProtection, async (req, res) => {
+  const id = req.params.id;
+  try {
+    const result = await pool.query(
+      "UPDATE live_chats SET status = 'waiting', claimed_at = NULL, claimed_by = NULL WHERE id = $1 AND status <> 'closed' RETURNING id",
+      [id],
+    );
+    if (result.rows.length === 0) return res.status(404).json({ error: 'not found or closed' });
+    broadcastChat(Number(id), { type: 'chat_status_changed', chatId: Number(id), status: 'waiting', claimedBy: null });
+    return res.json({ status: 'waiting' });
+  } catch (err) {
+    console.error('chat unclaim error', err.message);
     return res.status(500).json({ error: 'internal error' });
   }
 });
@@ -641,16 +1039,32 @@ app.post('/chat/:id/staff', requireStaff, csrfProtection, async (req, res) => {
   const id = req.params.id;
   const { body } = req.body || {};
   if (typeof body !== 'string' || body.trim() === '') return res.status(400).json({ error: 'body required' });
+  const session = readSessionCookie(req);
+  const staffName = session?.userName ? String(session.userName).slice(0, 100) : null;
   try {
     const chatRes = await pool.query('SELECT status FROM live_chats WHERE id = $1', [id]);
     if (chatRes.rows.length === 0) return res.status(404).json({ error: 'not found' });
     if (chatRes.rows[0].status === 'closed') return res.status(400).json({ error: 'chat closed' });
-    await pool.query(
-      'INSERT INTO live_chat_messages (chat_id, sender, body) VALUES ($1, $2, $3) RETURNING id',
-      [id, 'staff', String(body).trim().slice(0, 2000)],
+    const cleanBody = String(body).trim().slice(0, 2000);
+    const inserted = await pool.query(
+      'INSERT INTO live_chat_messages (chat_id, sender, staff_name, body) VALUES ($1, $2, $3, $4) RETURNING id, created_at',
+      [id, 'staff', staffName, cleanBody],
     );
-    await pool.query("UPDATE live_chats SET status = 'active', claimed_at = COALESCE(claimed_at, now()) WHERE id = $1 AND status = 'waiting'", [id]);
-    broadcastChat(Number(id), { type: 'message', chatId: Number(id), sender: 'staff', body, createdAt: new Date().toISOString() });
+    // Keep claimed_by current if another staff member steps in or replies directly from queue
+    await pool.query(
+      "UPDATE live_chats SET status = 'active', claimed_at = COALESCE(claimed_at, now()), claimed_by = COALESCE($2, claimed_by) WHERE id = $1",
+      [id, staffName],
+    );
+    const message = inserted.rows[0];
+    broadcastChat(Number(id), {
+      type: 'message',
+      chatId: Number(id),
+      id: message.id,
+      sender: 'staff',
+      staffName: staffName || undefined,
+      body: cleanBody,
+      createdAt: message.created_at,
+    });
     return res.json({ status: 'sent' });
   } catch (err) {
     console.error('chat staff send error', err.message);
@@ -674,7 +1088,260 @@ app.post('/chat/:id/close', requireStaff, csrfProtection, async (req, res) => {
   }
 });
 
-// ---------- Settings (tournament date, etc.) ----------
+// ---------- Settings, Site Config & Unified Live State ----------
+
+async function buildLiveStatePayload() {
+  const [settingsRes, configRes, schedRes, annRes] = await Promise.all([
+    pool.query('SELECT key, value FROM settings'),
+    pool.query('SELECT mode, event_name, target_timestamp, offseason_subtitle, show_arrival_prompt FROM site_config WHERE id = 1'),
+    pool.query('SELECT id, time, "end", event, location, original_time, original_end, adjustment_reason, position FROM schedule_items ORDER BY position, id'),
+    pool.query('SELECT id, title, body, priority, created_at FROM announcements ORDER BY created_at DESC, id DESC'),
+  ]);
+  const settings = {};
+  for (const row of settingsRes.rows) settings[row.key] = row.value;
+  const row = configRes.rows[0] || {
+    mode: mapSiteModeToEnum(settings.site_mode),
+    event_name: settings.tournament_name || 'LAMT Gold 2027',
+    target_timestamp: settings.tournament_date || '',
+    offseason_subtitle: '',
+    show_arrival_prompt: false,
+  };
+  return {
+    serverTime: new Date().toISOString(),
+    siteConfig: {
+      mode: row.mode,
+      eventName: row.event_name,
+      targetTimestamp: row.target_timestamp,
+      offseasonSubtitle: row.offseason_subtitle,
+      showArrivalPrompt: Boolean(row.show_arrival_prompt),
+    },
+    settings,
+    schedule: schedRes.rows,
+    announcements: annRes.rows,
+  };
+}
+
+function formatIcsUtc(date) {
+  return date.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+}
+
+app.get('/api/calendar/event.ics', async (req, res) => {
+  try {
+    const [configRes, settingsRes] = await Promise.all([
+      pool.query('SELECT event_name, target_timestamp FROM site_config WHERE id = 1'),
+      pool.query('SELECT key, value FROM settings'),
+    ]);
+    const settings = {};
+    for (const row of settingsRes.rows) settings[row.key] = row.value;
+    let rawTs = configRes.rows[0]?.target_timestamp || '';
+    let eventName = configRes.rows[0]?.event_name || 'Los Angeles Math Tournament';
+    if (!rawTs && settings.competitions) {
+      try {
+        const comps = JSON.parse(settings.competitions);
+        const activeComp = Array.isArray(comps) ? comps.find((c) => !c.archived && c.showOnHome !== false && c.date) : null;
+        if (activeComp?.date) {
+          rawTs = activeComp.date;
+          if (activeComp.name) eventName = activeComp.name;
+        }
+      } catch {}
+    }
+    const parsedMs = rawTs ? Date.parse(rawTs) : Number.NaN;
+    if (!Number.isFinite(parsedMs)) {
+      return res.status(404).json({ error: 'no event date configured yet' });
+    }
+    const startDate = new Date(parsedMs);
+    const endDate = new Date(parsedMs + 8 * 60 * 60 * 1000);
+    const uid = `lamt-${startDate.toISOString().slice(0, 10)}@lamt.net`;
+    const nowStamp = formatIcsUtc(new Date());
+    const escapedSummary = String(eventName).replace(/[\\,;]/g, '\\$&');
+    const ics = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//Los Angeles Math Tournament//LAMT Live//EN',
+      'CALSCALE:GREGORIAN',
+      'METHOD:PUBLISH',
+      'BEGIN:VEVENT',
+      `UID:${uid}`,
+      `DTSTAMP:${nowStamp}`,
+      `DTSTART:${formatIcsUtc(startDate)}`,
+      `DTEND:${formatIcsUtc(endDate)}`,
+      `SUMMARY:${escapedSummary}`,
+      'LOCATION:UCLA Campus\\, Dodd Hall & Dickson Court North\\, Los Angeles\\, CA',
+      'DESCRIPTION:Open LAMT Live at https://live.lamt.net for schedules\\, campus maps\\, and real-time updates.',
+      'BEGIN:VALARM',
+      'ACTION:DISPLAY',
+      'DESCRIPTION:LAMT is 7 days away — check roster and logistics on live.lamt.net',
+      'TRIGGER:-P7D',
+      'END:VALARM',
+      'BEGIN:VALARM',
+      'ACTION:DISPLAY',
+      'DESCRIPTION:LAMT starts tomorrow — open LAMT Live for campus guide and schedule',
+      'TRIGGER:-PT24H',
+      'END:VALARM',
+      'BEGIN:VALARM',
+      'ACTION:DISPLAY',
+      'DESCRIPTION:LAMT starts in 2 hours — check Parking Structure 2 & Dickson Court North on LAMT Live',
+      'TRIGGER:-PT2H',
+      'END:VALARM',
+      'END:VEVENT',
+      'END:VCALENDAR',
+      '',
+    ].join('\r\n');
+    res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="lamt-event.ics"');
+    return res.send(ics);
+  } catch (err) {
+    console.error('ics error', err.message);
+    return res.status(500).json({ error: 'internal error' });
+  }
+});
+
+app.post('/arrival-plan', limitSubscribe, csrfProtection, async (req, res) => {
+  const { role = 'competitor', arrivalMethod, arrivalWindow } = req.body || {};
+  const validRoles = ['competitor', 'coach', 'parent'];
+  const validMethods = ['School Bus', 'Parent Drop-Off', 'Student Parking'];
+  const validWindows = ['7:30-8:00 AM', '8:00-8:30 AM', 'After 8:30 AM'];
+  if (
+    !validRoles.includes(String(role)) ||
+    !validMethods.includes(String(arrivalMethod)) ||
+    !validWindows.includes(String(arrivalWindow))
+  ) {
+    return res.status(400).json({ error: 'valid role, arrivalMethod, and arrivalWindow required' });
+  }
+  try {
+    await pool.query(
+      'INSERT INTO arrival_plans (role, arrival_method, arrival_window) VALUES ($1, $2, $3)',
+      [String(role), String(arrivalMethod), String(arrivalWindow)],
+    );
+    return res.status(201).json({ status: 'recorded' });
+  } catch (err) {
+    console.error('arrival plan error', err.message);
+    return res.status(500).json({ error: 'internal error' });
+  }
+});
+
+async function handleLiveStateGet(req, res) {
+  const cached = cacheGet('live:state');
+  if (cached) {
+    res.setHeader('Cache-Control', 'public, max-age=30, stale-while-revalidate=60');
+    return res.json({ ...cached, serverTime: new Date().toISOString() });
+  }
+  try {
+    const payload = await buildLiveStatePayload();
+    cacheSet('live:state', payload, CACHE_TTL.liveState);
+    res.setHeader('Cache-Control', 'public, max-age=30, stale-while-revalidate=60');
+    return res.json(payload);
+  } catch (err) {
+    console.error('live state error', err.message);
+    return res.status(500).json({ error: 'internal error' });
+  }
+}
+
+app.get('/api/live/state', handleLiveStateGet);
+app.get('/live/state', handleLiveStateGet);
+
+app.get('/admin/telemetry', requireStaff, limitSession, enforceSessionRevocation, async (req, res) => {
+  try {
+    const [subRes, chatRes, arrRes] = await Promise.all([
+      pool.query('SELECT role, audience_role, COUNT(*)::int AS cnt FROM push_subscriptions GROUP BY role, audience_role'),
+      pool.query("SELECT status, COUNT(*)::int AS cnt FROM live_chats WHERE status IN ('waiting', 'active') GROUP BY status"),
+      pool.query('SELECT arrival_method, arrival_window, COUNT(*)::int AS cnt FROM arrival_plans GROUP BY arrival_method, arrival_window'),
+    ]);
+    let studentPushSubscribers = 0;
+    let adminPushSubscribers = 0;
+    const studentPushByRole = { competitor: 0, coach: 0, parent: 0, all: 0 };
+    for (const r of subRes.rows) {
+      if (r.role === 'admin') {
+        adminPushSubscribers += r.cnt;
+      } else {
+        studentPushSubscribers += r.cnt;
+        const key = ['competitor', 'coach', 'parent'].includes(r.audience_role) ? r.audience_role : 'all';
+        studentPushByRole[key] += r.cnt;
+      }
+    }
+    let waitingChats = 0;
+    let activeChats = 0;
+    for (const r of chatRes.rows) {
+      if (r.status === 'waiting') waitingChats = r.cnt;
+      if (r.status === 'active') activeChats = r.cnt;
+    }
+    let arrivalTotal = 0;
+    const byMethod = {};
+    const byWindow = {};
+    for (const r of arrRes.rows) {
+      arrivalTotal += r.cnt;
+      byMethod[r.arrival_method] = (byMethod[r.arrival_method] || 0) + r.cnt;
+      byWindow[r.arrival_window] = (byWindow[r.arrival_window] || 0) + r.cnt;
+    }
+    return res.json({
+      pushSubscribers: studentPushSubscribers + adminPushSubscribers,
+      studentPushSubscribers,
+      studentPushByRole,
+      adminPushSubscribers,
+      waitingChats,
+      activeChats,
+      openTickets: waitingChats + activeChats,
+      arrivalPlanBreakdown: {
+        total: arrivalTotal,
+        byMethod,
+        byWindow,
+      },
+    });
+  } catch (err) {
+    console.error('telemetry error', err.message);
+    return res.status(500).json({ error: 'internal error' });
+  }
+});
+
+app.patch('/site-config', requireAdmin, csrfProtection, async (req, res) => {
+  const { mode, eventName, targetTimestamp, offseasonSubtitle, showArrivalPrompt } = req.body || {};
+  if (mode !== undefined && !['OFFSEASON', 'PRE_LAUNCH', 'LIVE_DAY', 'POST_EVENT'].includes(String(mode))) {
+    return res.status(400).json({ error: 'invalid mode' });
+  }
+  try {
+    const existingRes = await pool.query('SELECT mode, event_name, target_timestamp, offseason_subtitle, show_arrival_prompt FROM site_config WHERE id = 1');
+    const cur = existingRes.rows[0] || {
+      mode: 'OFFSEASON',
+      event_name: 'LAMT Gold 2027',
+      target_timestamp: '',
+      offseason_subtitle: '',
+      show_arrival_prompt: false,
+    };
+    const next = {
+      mode: mode !== undefined ? String(mode) : cur.mode,
+      event_name: eventName !== undefined ? String(eventName) : cur.event_name,
+      target_timestamp: targetTimestamp !== undefined ? String(targetTimestamp) : cur.target_timestamp,
+      offseason_subtitle: offseasonSubtitle !== undefined ? String(offseasonSubtitle) : cur.offseason_subtitle,
+      show_arrival_prompt: showArrivalPrompt !== undefined ? Boolean(showArrivalPrompt) : Boolean(cur.show_arrival_prompt),
+    };
+    await pool.query(
+      `INSERT INTO site_config (id, mode, event_name, target_timestamp, offseason_subtitle, show_arrival_prompt)
+       VALUES (1, $1, $2, $3, $4, $5)
+       ON CONFLICT (id) DO UPDATE SET mode = $1, event_name = $2, target_timestamp = $3, offseason_subtitle = $4, show_arrival_prompt = $5`,
+      [next.mode, next.event_name, next.target_timestamp, next.offseason_subtitle, next.show_arrival_prompt],
+    );
+    const mappedSiteMode = mapEnumToSiteMode(next.mode);
+    await pool.query(
+      `INSERT INTO settings (key, value, updated_at) VALUES ('site_mode', $1, now())
+       ON CONFLICT (key) DO UPDATE SET value = $1, updated_at = now()`,
+      [mappedSiteMode],
+    );
+    invalidateLiveCaches('settings');
+    return res.json({
+      siteConfig: {
+        mode: next.mode,
+        eventName: next.event_name,
+        targetTimestamp: next.target_timestamp,
+        offseasonSubtitle: next.offseason_subtitle,
+        showArrivalPrompt: next.show_arrival_prompt,
+      },
+      siteMode: mappedSiteMode,
+    });
+  } catch (err) {
+    console.error('site config update error', err.message);
+    return res.status(500).json({ error: 'internal error' });
+  }
+});
 
 app.get('/settings', async (req, res) => {
   const cached = cacheGet('settings');
@@ -704,15 +1371,39 @@ app.patch('/settings', requireAdmin, csrfProtection, async (req, res) => {
   const allowed = [
     'tournament_date',
     'tournament_name',
+    'event1_name',
+    'event1_date',
+    'event2_name',
+    'event2_date',
     'registration_deadline',
     'register_enabled',
     'register_url',
-    'site_mode', // offseason | tournament (countdown + live day)
+    'competitions',
+    'site_mode', // offseason | countdown | tournament | post_event
   ];
+  const unknown = Object.keys(entries).filter((key) => !allowed.includes(key));
+  if (unknown.length > 0) {
+    return res.status(400).json({ error: `unknown settings: ${unknown.join(', ')}` });
+  }
+  if (
+    entries.site_mode !== undefined &&
+    !['offseason', 'countdown', 'tournament', 'post_event'].includes(String(entries.site_mode))
+  ) {
+    return res.status(400).json({ error: 'invalid site_mode' });
+  }
+  if (entries.competitions !== undefined) {
+    try {
+      const parsed = JSON.parse(String(entries.competitions));
+      if (!Array.isArray(parsed)) {
+        return res.status(400).json({ error: 'competitions must be a JSON array' });
+      }
+    } catch {
+      return res.status(400).json({ error: 'competitions must be valid JSON' });
+    }
+  }
   try {
     const updated = {};
     for (const key of Object.keys(entries)) {
-      if (!allowed.includes(key)) continue;
       const value = String(entries[key]);
       await pool.query(
         `INSERT INTO settings (key, value, updated_at) VALUES ($1, $2, now())
@@ -721,7 +1412,15 @@ app.patch('/settings', requireAdmin, csrfProtection, async (req, res) => {
       );
       updated[key] = value;
     }
-    cacheInvalidate('settings');
+    if (updated.site_mode !== undefined) {
+      const enumMode = mapSiteModeToEnum(updated.site_mode);
+      await pool.query(
+        `INSERT INTO site_config (id, mode) VALUES (1, $1)
+         ON CONFLICT (id) DO UPDATE SET mode = $1`,
+        [enumMode],
+      );
+    }
+    invalidateLiveCaches('settings');
     return res.json({ status: 'updated', updated });
   } catch (err) {
     console.error('settings update error', err.message);
@@ -850,31 +1549,11 @@ app.post('/login', limitLogin, csrfProtection, async (req, res) => {
 
 app.post('/logout', csrfProtection, async (req, res) => {
   try {
-    const session = readSessionCookie(req);
-    if (session) {
-      const cookieHeader = req.headers.cookie || '';
-      for (const part of cookieHeader.split(';')) {
-        const [name, ...rest] = part.trim().split('=');
-        if (name === COOKIE_NAME) {
-          await revokeSession(rest.join('='));
-          break;
-        }
-      }
-    }
+    const token = readSessionValue(req);
+    if (token) await revokeSession(token);
   } catch {}
   res.setHeader('Set-Cookie', clearCookie());
   return res.json({ ok: true });
-});
-
-app.delete('/messages/:id', requireAdmin, csrfProtection, async (req, res) => {
-  try {
-    const result = await pool.query('DELETE FROM messages WHERE id = $1 RETURNING id', [req.params.id]);
-    if (result.rows.length === 0) return res.status(404).json({ error: 'not found' });
-    return res.json({ status: 'deleted' });
-  } catch (err) {
-    console.error('message delete error', err.message);
-    return res.status(500).json({ error: 'internal error' });
-  }
 });
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -936,7 +1615,7 @@ function validateSecrets() {
 validateSecrets();
 
 waitForDatabase()
-  .then((ready) => (ready ? runMigrations() : Promise.resolve()))
+  .then((ready) => (ready ? runMigrations().then(() => ensureVapidConfig()) : Promise.resolve()))
   .then(() => {
     const server = app.listen(port, () => {
       console.log(`LAMT backend listening on port ${port}`);
@@ -947,11 +1626,22 @@ waitForDatabase()
     const wsConnections = new Map(); // ip -> active connection count
     const WS_MAX_CONNECTIONS = 10;
 
-    const wss = new WebSocketServer({ server, path: '/ws/chat' });
-    const chatClients = new Map(); // chatId -> Set of WebSocket clients
+    const wss = new WebSocketServer({
+      server,
+      path: '/ws/chat',
+      handleProtocols(protocols) {
+        return protocols.has(CHAT_SOCKET_PROTOCOL) ? CHAT_SOCKET_PROTOCOL : false;
+      },
+    });
 
     wss.on('connection', (ws, req) => {
       try {
+        const origin = req.headers.origin;
+        if (origin && !allowedOrigins().includes(origin)) {
+          ws.close(4003, 'origin not allowed');
+          return;
+        }
+
         // Per-IP WebSocket connection rate limit
         const ip = clientIp(req);
         const count = (wsConnections.get(ip) || 0) + 1;
@@ -972,16 +1662,24 @@ waitForDatabase()
           return;
         }
 
-        // Read chat token from HttpOnly cookie (browser sends it automatically with WS)
-        let chatToken = '';
-        const cookieHeader = req.headers.cookie || '';
-        for (const part of cookieHeader.split(';')) {
-          const [name, ...rest] = part.trim().split('=');
-          if (name === 'lamt_chat_token') chatToken = rest.join('=');
+        // Production sockets connect straight to Railway while the REST cookie
+        // belongs to www.lamt.net. Carry the short-lived HMAC token in a
+        // WebSocket subprotocol so it is not exposed in the URL or access logs.
+        const protocols = String(req.headers['sec-websocket-protocol'] || '')
+          .split(',')
+          .map((value) => value.trim());
+        const tokenProtocol = protocols.find((value) => value.startsWith(CHAT_SOCKET_TOKEN_PREFIX));
+        let chatToken = tokenProtocol ? tokenProtocol.slice(CHAT_SOCKET_TOKEN_PREFIX.length) : '';
+
+        // Same-origin development can still authenticate with the HttpOnly cookie.
+        if (!chatToken) {
+          const cookieHeader = req.headers.cookie || '';
+          for (const part of cookieHeader.split(';')) {
+            const [name, ...rest] = part.trim().split('=');
+            if (name === 'lamt_chat_token') chatToken = rest.join('=');
+          }
         }
-        const session = readSessionCookie(req);
-        const userId = session ? session.userId : null;
-        if (!chatToken || !verifyChatToken(chatToken, Number(chatId), userId)) {
+        if (!chatToken || !verifyChatToken(chatToken, Number(chatId))) {
           ws.close(4001, 'invalid or missing chat token');
           return;
         }
@@ -1002,15 +1700,5 @@ waitForDatabase()
       }
     });
 
-    function broadcastChat(chatId, data) {
-      const clients = chatClients.get(chatId);
-      if (!clients) return;
-      const message = JSON.stringify(data);
-      for (const client of clients) {
-        if (client.readyState === WebSocket.OPEN) {
-          client.send(message);
-        }
-      }
-    }
   })
   .catch((err) => console.error('Startup error', err));

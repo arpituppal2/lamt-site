@@ -19,9 +19,7 @@ const PREMIUM = 'cubic-bezier(0.33, 0, 0.2, 1)';
 const EXIT = 'cubic-bezier(0.4, 0, 0.2, 1)';
 
 function initScrollReveals() {
-  const targets = Array.from(
-    document.querySelectorAll<HTMLElement>('.reveal, .reveal-block, .section-row.reveal, .stagger-parent')
-  );
+  const SELECTOR = '.reveal, .reveal-block, .section-row.reveal, .stagger-parent';
 
   const reveal = (el: HTMLElement, observer?: IntersectionObserver) => {
     if (el.dataset.revealed) return;
@@ -37,22 +35,37 @@ function initScrollReveals() {
         .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)
         .forEach((e) => reveal(e.target as HTMLElement, observer));
     },
-    { threshold: 0.12, rootMargin: '0px 0px -8% 0px' }
+    { threshold: 0.01, rootMargin: '0px 0px 80px 0px' }
   );
 
-  targets.forEach((el) => {
+  const registerElement = (el: HTMLElement) => {
+    if (el.dataset.revealed || el.dataset.observed) return;
+    el.dataset.observed = '1';
     const rect = el.getBoundingClientRect();
-    // Above-fold still animates via CSS on load for hero; mark sections visible
-    // if already on screen so they don't sit invisible waiting for IO.
-    if (rect.top < window.innerHeight * 0.85 && rect.bottom > 0) {
-      // Delay one frame so CSS can paint the "from" state first.
+    if (rect.top < window.innerHeight + 80 && rect.bottom > 0) {
       requestAnimationFrame(() => reveal(el));
       return;
     }
     observer.observe(el);
-  });
+  };
 
-  return () => observer.disconnect();
+  document.querySelectorAll<HTMLElement>(SELECTOR).forEach(registerElement);
+
+  const mutationObserver = new MutationObserver((mutations) => {
+    for (const m of mutations) {
+      m.addedNodes.forEach((node) => {
+        if (!(node instanceof HTMLElement)) return;
+        if (node.matches(SELECTOR)) registerElement(node);
+        node.querySelectorAll<HTMLElement>(SELECTOR).forEach(registerElement);
+      });
+    }
+  });
+  mutationObserver.observe(document.body, { childList: true, subtree: true });
+
+  return () => {
+    observer.disconnect();
+    mutationObserver.disconnect();
+  };
 }
 
 function initNavMorph() {
@@ -155,8 +168,9 @@ export default function AnimationEngine() {
     // Enable CSS motion gates. Content stays visible when this class is absent.
     document.documentElement.classList.add('js-motion');
 
-    document.querySelectorAll<HTMLElement>('[data-revealed]').forEach((el) => {
+    document.querySelectorAll<HTMLElement>('[data-revealed], [data-observed]').forEach((el) => {
       delete el.dataset.revealed;
+      delete el.dataset.observed;
       el.classList.remove('is-visible');
     });
 

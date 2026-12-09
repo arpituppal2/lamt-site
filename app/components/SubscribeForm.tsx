@@ -3,8 +3,6 @@
 import { useState, useRef, useEffect, useId } from "react";
 import { api, ApiError } from "../lib/api";
 
-const SUBSCRIBED_KEY = "lamt_popup_subscribed";
-
 export default function SubscribeForm({
   autoFocus = false,
   buttonLabel = "Keep Me Posted",
@@ -34,9 +32,6 @@ export default function SubscribeForm({
     try {
       await api.subscribe(email);
       setStatus("done");
-      try {
-        window.localStorage.setItem(SUBSCRIBED_KEY, "1");
-      } catch {}
     } catch (err) {
       setStatus("error");
       setError(err instanceof ApiError ? err.message : "Could not reach the server. Try again in a moment.");
@@ -51,6 +46,10 @@ export default function SubscribeForm({
         </p>
         <p className={`mt-1 text-sm leading-relaxed ${onDark ? "text-[var(--ucla-blue-light)]" : "text-[var(--color-text-muted)]"}`}>
           We&apos;ll email you as soon as details for the next tournament are ready.
+        </p>
+        <p className={`mt-3 text-xs leading-relaxed ${onDark ? "text-[var(--ucla-blue-light)]" : "text-[var(--color-text-muted)]"}`}>
+          Need to change or unsubscribe? Email{" "}
+          <a href="mailto:info@lamt.net" className="underline">info@lamt.net</a>.
         </p>
       </div>
     );

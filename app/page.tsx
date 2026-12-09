@@ -8,15 +8,15 @@ import { getSponsorsByTier } from './lib/sponsors';
 
 function ProofBand() {
   const facts = [
-    { value: '180+', label: 'Students in 2026' },
-    { value: '8', label: 'Counties represented' },
-    { value: 'Free', label: 'No registration fee' },
+    { value: '180+', label: 'Inaugural Competitors (2026)' },
+    { value: '8', label: 'California Counties Represented' },
+    { value: 'Free', label: 'Registration & Competitor Lunch' },
   ];
 
   const shots = [
-    { src: '/photos/venue-mosaic.jpg', alt: 'Students gathering under the UCLA math mosaic facade' },
-    { src: '/photos/hero-hall.jpg', alt: 'Students filling the UCLA lecture hall at LAMT' },
-    { src: '/photos/desk.jpg', alt: 'Organizers running registration at UCLA' },
+    { src: '/photos/venue-mosaic.jpg', alt: 'Competitors gathering beneath the UCLA Mathematics facade' },
+    { src: '/photos/hero-hall.jpg', alt: 'Students competing inside a UCLA lecture hall during LAMT' },
+    { src: '/photos/desk.jpg', alt: 'LAMT student directors managing morning check-in at UCLA' },
   ];
 
   return (
@@ -38,9 +38,9 @@ function ProofBand() {
           ))}
         </div>
         <p className="mt-8 max-w-3xl text-sm leading-relaxed text-white/90">
-          Figures from LAMT 2026 (May 17). Browse problems and results in the{' '}
+          Highlights from our inaugural 2026 tournament at UCLA. Explore full exams, solutions, and standings in the{' '}
           <Link href="/archive" className="font-extrabold text-white underline underline-offset-4 decoration-[var(--ucla-gold)]">
-            archive
+            Archive
           </Link>
           .
         </p>

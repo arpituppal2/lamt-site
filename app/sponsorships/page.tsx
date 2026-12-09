@@ -1,3 +1,4 @@
+import CopyEmailLine from '../components/CopyEmailLine';
 import SponsorsSection from '../components/SponsorsSection';
 import { getSponsorsByTier } from '../lib/sponsors';
 
@@ -13,17 +14,17 @@ export default function SponsorshipsPage() {
             <span className="word">LAMT</span>
           </h1>
           <p className="page-summary mt-5">
-            Help us bring LAMT Blue (middle school and below) and LAMT Gold (high school and below)
-            to life. Our sponsorship packet has everything you need to partner with us.
+            Partner with UCLA’s premier student-run mathematics competition to engage high-achieving
+            middle and high school problem-solvers across Southern California.
           </p>
         </header>
 
         <section className="section-row reveal">
-          <h2 className="section-title">Sponsorship Packet</h2>
+          <h2 className="section-title">2026–27 Sponsorship Packet</h2>
           <div>
             <p className="section-copy">
-              Download the full LAMT 2026–27 sponsorship overview, including audience reach, sponsor
-              benefits, and partnership tiers.
+              Download our complete 2026–27 partnership prospectus, including projected attendance,
+              demographic reach, sponsorship tiers, and custom branding deliverables.
             </p>
             <div className="mt-6 flex flex-wrap gap-4">
               <a
@@ -34,33 +35,41 @@ export default function SponsorshipsPage() {
               >
                 Download Sponsorship Packet (PDF)
               </a>
-              <a href="mailto:info@lamt.net" className="btn-outline">
+              <a
+                href="mailto:info@lamt.net?subject=LAMT%202027%20Sponsorship%20Inquiry"
+                className="btn-outline"
+              >
                 Contact Us
               </a>
             </div>
+            <CopyEmailLine />
           </div>
         </section>
 
         <section className="section-row reveal">
-          <h2 className="section-title">Why Sponsor LAMT?</h2>
+          <h2 className="section-title">Why Partner with LAMT?</h2>
           <div className="stagger-parent grid gap-5">
             <p className="section-copy">
-              LAMT is a student-run math tournament serving middle and high school students across
-              Los Angeles. Your support keeps the competition accessible and helps us grow the program
-              year after year.
+              Hosted on the UCLA campus, the Los Angeles Math Tournament (LAMT) connects
+              quantitative firms, technology companies, and educational brands directly with top
+              pre-college mathematical talent across Southern California. Corporate sponsorship keeps
+              registration completely free for all students, expanding access across diverse school
+              districts while sustaining rigorous, innovative problem-solving.
             </p>
             <p className="section-copy">
-              Sponsors receive visibility across our website, emails, tournament-day materials, and
-              social channels — reaching students, parents, teachers, and coaches throughout the
-              Southern California math community.
+              Partners receive high-visibility placement across our website, ContestDojo
+              registration portal, official tournament T-shirts, printed exam booklets, live awards
+              ceremonies, and direct recruiting or product-showcase touchpoints with students,
+              parents, and faculty advisors.
             </p>
           </div>
         </section>
 
         <section className="section-row reveal">
-          <h2 className="section-title">Get in Touch</h2>
+          <h2 className="section-title">Become a Partner</h2>
           <p className="section-copy">
-            Questions about sponsorship or interested in a custom partnership? Email us at{' '}
+            Interested in sponsoring LAMT 2027, co-hosting a recruiting session, or designing a
+            custom partnership package? Contact our sponsorship team directly at{' '}
             <a className="subtle-link" href="mailto:info@lamt.net">
               info@lamt.net
             </a>

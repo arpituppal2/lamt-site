@@ -2,7 +2,8 @@ import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
   title: 'Rules',
-  description: 'Test format, honor code, and acceptable answers for LAMT.',
+  description:
+    'Official policies governing competition format, academic integrity, acceptable mathematical notation, and standard mathematical conventions across all Los Angeles Math Tournament (LAMT) divisions.',
 };
 
 export default function Layout({ children }: { children: React.ReactNode }) {

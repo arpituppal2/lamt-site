@@ -8,8 +8,9 @@
     "dev": "node --watch src/index.js"
   },
   "dependencies": {
-    "express": "^4.21.2",
-    "pg": "^8.13.1",
+    "express": "^4.22.3",
+    "pg": "^8.23.1",
+    "web-push": "^4.0.0",
     "ws": "^8.22.1"
   }
 }

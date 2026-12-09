@@ -7,7 +7,7 @@ export default function EmailSection() {
         <div>
           <h2 className="page-title">Be first to know.</h2>
           <p className="page-summary mt-5">
-            Join the LAMT email list. We&apos;ll email you when details for the next tournament are ready.
+            Join the official LAMT mailing list to receive priority notification the moment LAMT Gold 2027 registration and schedules are released.
           </p>
         </div>
         <div>

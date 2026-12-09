@@ -1,8 +1,12 @@
 export default function AboutPage() {
   const staffGroups = [
     {
-      title: 'Admin',
+      title: 'Tournament Directors (Admin)',
       people: ['Kenneth Ren', 'Muztaba Syed', 'Arpit Uppal', 'Brooks Wang', 'Thomas Wu', 'Vicky Zhang'],
+    },
+    {
+      title: 'Tournament Development',
+      people: ['Patrick Bian', 'Kenneth Ren', 'Muztaba Syed', 'Arpit Uppal', 'Brooks Wang', 'Vicky Zhang'],
     },
     {
       title: 'Problem Writing',
@@ -30,42 +34,11 @@ export default function AboutPage() {
       people: ['Aryan Dalal', 'Nish Tharakan', 'Arpit Uppal'],
     },
     {
-      title: 'Design and Outreach',
+      title: 'Design & Outreach',
       people: ['Patrick Bian', 'Eva Chung-Yoon', 'Betty Chang', 'Arpit Uppal', 'Vicky Zhang'],
     },
     {
-      title: 'Tournament Development',
-      people: ['Patrick Bian', 'Kenneth Ren', 'Muztaba Syed', 'Arpit Uppal', 'Brooks Wang', 'Vicky Zhang'],
-    },
-    {
-      title: 'General Members',
-      people: [
-        'Patrick Bian',
-        'Richard Cai',
-        'Betty Chang',
-        'Allan Chen',
-        'Arahat Chikkatur',
-        'Eva Chung-Yoon',
-        'Aryan Dalal',
-        'Sean He',
-        'Kyle Hess',
-        'Ricky Hu',
-        'Nathan Jiang',
-        'Luke Jones',
-        'Bhargava Kanakapura',
-        'Jian Kweon',
-        'Andrew Li',
-        'William Li',
-        'Aliya Ling',
-        'Anthony Mui',
-        'Pierre Nguyen',
-        'Gautham Subramanian',
-        'Nish Tharakan',
-        'Albert Tran',
-      ],
-    },
-    {
-      title: 'Advising / Friends',
+      title: 'Advising & Intercollegiate Network',
       people: [
         'Richard Chen (SCMC)',
         'Aedan Hui (BMT)',
@@ -87,25 +60,25 @@ export default function AboutPage() {
           <span className="word">About</span>{' '}
           <span className="word">Us</span>
         </h1>
-        <p className="page-summary mt-5">
-          The Los Angeles Math Tournament Group hosts and organizes mathematical contests for middle and high school students.
-        </p>
       </header>
 
       <section className="section-row reveal">
-        <h2 className="section-title">Mission</h2>
+        <h2 className="section-title">Our Mission</h2>
         <div className="stagger-parent grid gap-5">
           <p className="section-copy">
-            We strive to encourage mathematical exploration and understanding by introducing concepts not covered in the typical pre-college curricula to students with high mathematical aptitude and interest.
+            Hosted by student leaders at the University of California, Los Angeles (UCLA), the Los Angeles Math Tournament (LAMT) organizes premier, large-scale mathematical competitions for middle and high school students.
           </p>
           <p className="section-copy">
-            Each contest emphasizes collaboration between team members, while still allowing individuals to prove their own ability.
+            We strive to cultivate deep mathematical exploration and problem-solving maturity by introducing concepts beyond standard pre-college curricula to students with strong mathematical curiosity and aptitude.
+          </p>
+          <p className="section-copy">
+            Every LAMT competition balances high-stakes individual problem-solving with collaborative team rounds designed around creative discovery and mathematical communication.
           </p>
         </div>
       </section>
 
       <section className="section-row reveal">
-        <h2 className="section-title">LAMT Staff</h2>
+        <h2 className="section-title">Leadership &amp; Committees</h2>
         <div className="stagger-parent grid gap-8">
           {staffGroups.map((group) => (
             <div key={group.title} className="border-t-2 border-[var(--color-border)] pt-5 first:border-t-0 first:pt-0">
@@ -113,12 +86,15 @@ export default function AboutPage() {
               <p className="section-copy">{group.people.join(', ')}</p>
             </div>
           ))}
+          <p className="border-t-2 border-[var(--color-border)] pt-5 text-sm text-[var(--color-text-muted)]">
+            Supported by over 200 UCLA undergraduate proctors, graders, and event operations volunteers.
+          </p>
         </div>
       </section>
 
       <section className="section-row reveal">
         <h2 className="section-title">UC Disclaimer</h2>
-        <p className="section-copy reveal">
+        <p className="section-copy">
           We are a student group acting independently of the University of California; we take full responsibility for our organization and this website.
         </p>
       </section>
@@ -127,14 +103,14 @@ export default function AboutPage() {
         <h2 className="section-title">Privacy Policy</h2>
         <div className="stagger-parent grid gap-5">
           <p className="section-copy">
-            <strong>Last updated: August 2026.</strong> This policy describes how the Los Angeles Math Tournament (LAMT) Group collects, uses, and protects your information.
+            <strong>Last updated: December 2026.</strong> This policy describes how the Los Angeles Math Tournament (LAMT) Group collects, uses, and protects your information.
           </p>
 
           <h3 className="mt-3 font-extrabold text-[var(--color-text)]">Information We Collect</h3>
           <ul className="section-copy ml-6 list-disc space-y-2">
             <li><strong>Email address</strong> — when you subscribe to our mailing list on the homepage or via the pop-up prompt.</li>
             <li><strong>Name, email, and message</strong> — when you submit the contact form or join the live help desk on tournament day.</li>
-            <li><strong>Contest registration data</strong> — handled by our third-party registration platform (ContestDojo); LAMT does not store registration data directly.</li>
+            <li><strong>Contest registration data</strong> — collected via our third-party registration platform (ContestDojo) and accessed by authorized tournament directors solely for roster management, catering accommodations, waiver compliance, and competition scoring.</li>
           </ul>
 
           <h3 className="mt-3 font-extrabold text-[var(--color-text)]">How We Use Your Information</h3>
@@ -144,14 +120,14 @@ export default function AboutPage() {
             <li>We never sell, rent, or share your email address with third parties for marketing purposes.</li>
           </ul>
 
-          <h3 className="mt-3 font-extrabold text-[var(--color-text)]">Data Storage & Security</h3>
+          <h3 className="mt-3 font-extrabold text-[var(--color-text)]">Data Storage &amp; Security</h3>
           <p className="section-copy">
-            Your data is stored in a secure PostgreSQL database hosted on Railway, encrypted in transit via TLS. Access is restricted to authorized LAMT staff via password-protected admin accounts. We do not store payment information, Social Security numbers, or other sensitive financial data.
+            Direct website inquiries and support logs are stored in a secure PostgreSQL database hosted on Railway, encrypted in transit via TLS. Access to all operational and registration records is restricted to authorized LAMT tournament directors via authenticated admin accounts. LAMT does not directly store credit card numbers, Social Security numbers, or sensitive financial records.
           </p>
 
-          <h3 className="mt-3 font-extrabold text-[var(--color-text)]">Data Retention & Your Rights</h3>
+          <h3 className="mt-3 font-extrabold text-[var(--color-text)]">Data Retention &amp; Your Rights</h3>
           <ul className="section-copy ml-6 list-disc space-y-2">
-            <li><strong>Unsubscribe</strong> — Every announcement email includes a one-click unsubscribe link. You may also unsubscribe at any time by emailing us.</li>
+            <li><strong>Unsubscribe</strong> — You can unsubscribe at any time by emailing us.</li>
             <li><strong>Request deletion</strong> — You may request that we delete your email address, messages, or live chat history at any time.</li>
             <li><strong>Access</strong> — You may request a copy of the personal data we hold about you.</li>
           </ul>

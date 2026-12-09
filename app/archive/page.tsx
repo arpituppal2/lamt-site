@@ -21,14 +21,14 @@ const pastFiles = [
         Guts: '/lamt2026/Guts Solutions.pdf',
       },
       'Integration Bee': {
-        'Problems and Answers': '/lamt2026/IntegrationBee2026.pdf',
+        'Problems & Answers': '/lamt2026/IntegrationBee2026.pdf',
         'Full Solutions': '/lamt2026/lamt26_intbee_qualSolns.pdf',
       },
       Results: {
-        Results: '/lamt2026/lamt2026results',
+        'Official Standings & Score Report': '/lamt2026/lamt2026results',
       },
       Other: {
-        'Note from the LAMT Team': '/lamt2026/Apology Letter.pdf',
+        '2026 Tournament Retrospective & Calibration Note': '/lamt2026/Apology Letter.pdf',
       },
     },
   },
@@ -43,9 +43,6 @@ export default function ArchivePage() {
         <h1 className="page-title hero-animate-words">
           <span className="word">Archive</span>
         </h1>
-        <p className="page-summary mt-5">
-          See our past tournament exams, solutions, and results.
-        </p>
       </header>
 
       <div>

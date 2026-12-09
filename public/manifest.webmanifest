@@ -1,0 +1,31 @@
+{
+  "name": "LAMT Live",
+  "short_name": "LAMT Live",
+  "description": "Tournament-day schedule, live announcements, campus guide, and help desk for the Los Angeles Math Tournament.",
+  "start_url": "/live?source=pwa",
+  "scope": "/live",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#EEF3F8",
+  "theme_color": "#226FA8",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

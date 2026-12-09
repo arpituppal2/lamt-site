@@ -38,13 +38,18 @@ export function clearCookie() {
   return `${COOKIE_NAME}=; Path=/; HttpOnly; SameSite=None; Secure; Max-Age=0`;
 }
 
-export function readSessionCookie(req) {
+export function readSessionValue(req) {
   const header = req.headers.cookie || '';
   for (const part of header.split(';')) {
     const [name, ...rest] = part.trim().split('=');
-    if (name === COOKIE_NAME) return verifySession(rest.join('='));
+    if (name === COOKIE_NAME) return rest.join('=');
   }
   return null;
+}
+
+export function readSessionCookie(req) {
+  const value = readSessionValue(req);
+  return value ? verifySession(value) : null;
 }
 
 // Async middleware: checks server-side session revocation and session versioning.
@@ -52,10 +57,11 @@ export function readSessionCookie(req) {
 export async function enforceSessionRevocation(req, res, next) {
   const session = readSessionCookie(req);
   if (!session) return next();
+  const token = readSessionValue(req);
 
   try {
-    // Revocation check
-    const hash = crypto.createHash('sha256').update(req.headers.cookie || '').digest('hex');
+    // Revocation check — hash the session cookie value, matching revokeSession()
+    const hash = crypto.createHash('sha256').update(token || '').digest('hex');
     const result = await pool.query('SELECT 1 FROM revoked_sessions WHERE token_hash = $1', [hash]);
     if (result.rows.length > 0) {
       return res.status(401).json({ error: 'session revoked' });
@@ -117,10 +123,16 @@ export function safeCompare(provided, expected) {
 }
 
 export function allowedOrigins() {
-  return (process.env.CORS_ORIGINS || '')
+  const list = (process.env.CORS_ORIGINS || '')
     .split(',')
     .map((o) => o.trim())
     .filter(Boolean);
+  if (list.includes('https://www.lamt.net') || list.includes('https://lamt.net')) {
+    for (const host of ['https://www.lamt.net', 'https://lamt.net', 'https://live.lamt.net', 'https://admin.lamt.net']) {
+      if (!list.includes(host)) list.push(host);
+    }
+  }
+  return list;
 }
 
 export function originGuard(req, res, next) {
@@ -145,22 +157,6 @@ export function issueCsrfToken() {
 
 export function csrfCookie(token) {
   return `${CSRF_COOKIE_NAME}=${token}; Path=/; SameSite=None; Secure; Max-Age=${CSRF_TTL_MS / 1000}`;
-}
-
-export function clearCsrfCookie() {
-  return `${CSRF_COOKIE_NAME}=; Path=/; SameSite=None; Secure; Max-Age=0`;
-}
-
-export function verifyCsrfToken(req) {
-  const cookieHeader = req.headers.cookie || '';
-  let cookieToken = null;
-  for (const part of cookieHeader.split(';')) {
-    const [name, ...rest] = part.trim().split('=');
-    if (name === CSRF_COOKIE_NAME) cookieToken = rest.join('=');
-  }
-  const headerToken = req.headers['x-csrf-token'];
-  if (!cookieToken || !headerToken || !safeEqual(cookieToken, headerToken)) return false;
-  return true;
 }
 
 // CSRF middleware: require X-CSRF-Token header matching csrf_token cookie on state-changing methods
@@ -212,33 +208,13 @@ export function clientIp(req) {
   return req.ip || req.socket.remoteAddress || 'unknown';
 }
 
-export function limit({ key, windowMs, limit }) {
-  return (req, res, next) => {
-    const result = limiter.hit(key, windowMs, limit);
-    if (!result.allowed) {
-      return res.status(429).json({ error: 'rate limited', retryAfter: result.retryAfter });
-    }
-    next();
-  };
-}
-
 export function limitSubscribe(req, res, next) {
   const ip = clientIp(req);
   const email = String(req.body?.email || '').trim().toLowerCase();
+  // Email is UNIQUE, so repeat submits create no rows; a per-email daily bucket
+  // only locked out legitimate retries. The IP+email window covers abuse.
   const pair = limiter.hit(`sub:${ip}:${email}`, 10 * 60 * 1000, 5);
   if (!pair.allowed) return res.status(429).json({ error: 'rate limited', retryAfter: pair.retryAfter });
-  const daily = limiter.hit(`subday:${email}`, 24 * 60 * 60 * 1000, 3);
-  if (!daily.allowed) return res.status(429).json({ error: 'rate limited', retryAfter: daily.retryAfter });
-  next();
-}
-
-export function limitMessage(req, res, next) {
-  const ip = clientIp(req);
-  const email = String(req.body?.email || '').trim().toLowerCase();
-  const pair = limiter.hit(`msg:${ip}:${email}`, 10 * 60 * 1000, 5);
-  if (!pair.allowed) return res.status(429).json({ error: 'rate limited', retryAfter: pair.retryAfter });
-  const daily = limiter.hit(`msgday:${email}`, 24 * 60 * 60 * 1000, 3);
-  if (!daily.allowed) return res.status(429).json({ error: 'rate limited', retryAfter: daily.retryAfter });
   next();
 }
 
@@ -248,10 +224,21 @@ export function limitLogin(req, res, next) {
   next();
 }
 
+export function limitChatStart(req, res, next) {
+  const ip = clientIp(req);
+  const result = limiter.hit(`chatstart:${ip}`, 10 * 60 * 1000, 10);
+  if (!result.allowed) return res.status(429).json({ error: 'rate limited', retryAfter: result.retryAfter });
+  next();
+}
+
 export function limitChat(req, res, next) {
   const ip = clientIp(req);
-  const start = limiter.hit(`chatstart:${ip}`, 10 * 60 * 1000, 5);
-  if (!start.allowed) return res.status(429).json({ error: 'rate limited', retryAfter: start.retryAfter });
+  const chatId = String(req.params?.id || 'new');
+  // Polling is the delivery fallback when a venue network blocks WebSockets.
+  // Key by chat as well as IP so one campus NAT does not make every attendee
+  // share the same tiny request budget.
+  const result = limiter.hit(`chat:${ip}:${chatId}`, 10 * 60 * 1000, 300);
+  if (!result.allowed) return res.status(429).json({ error: 'rate limited', retryAfter: result.retryAfter });
   next();
 }
 
@@ -262,7 +249,9 @@ export function limitUnsubscribe(req, res, next) {
 }
 
 export function limitSession(req, res, next) {
-  const result = limiter.hit(`session:${clientIp(req)}`, 15 * 60 * 1000, 30);
+  // The control room polls several independent queues. Keep this high enough
+  // for multiple staff members sharing UCLA Wi-Fi while retaining a ceiling.
+  const result = limiter.hit(`session:${clientIp(req)}`, 15 * 60 * 1000, 600);
   if (!result.allowed) return res.status(429).json({ error: 'rate limited', retryAfter: result.retryAfter });
   next();
 }
@@ -286,9 +275,8 @@ export function verifyUnsubscribeToken(token) {
     return null;
   }
   if (!parsed || typeof parsed.email !== 'string' || typeof parsed.consentAt !== 'string') return null;
-  const consent = new Date(parsed.consentAt).getTime();
-  if (Number.isNaN(consent)) return null;
-  if (Date.now() - consent > 30 * 24 * 60 * 60 * 1000) return null;
+  // Unsubscribe links never expire — a recipient may open an old email at any time.
+  if (Number.isNaN(new Date(parsed.consentAt).getTime())) return null;
   return parsed;
 }
 
@@ -312,7 +300,10 @@ export function verifyChatToken(token, chatId, userId) {
   }
   if (!parsed || typeof parsed.chatId !== 'number') return null;
   if (parsed.chatId !== Number(chatId)) return null;
-  if (parsed.userId !== undefined && parsed.userId !== Number(userId)) return null;
+  // WebSockets connect directly to Railway in production, so they cannot
+  // receive the www.lamt.net session cookie. The HMAC token itself is enough
+  // to authenticate a socket; REST callers still pass userId for binding.
+  if (userId !== undefined && parsed.userId !== undefined && parsed.userId !== Number(userId)) return null;
   if (Date.now() - parsed.issuedAt > 24 * 60 * 60 * 1000) return null;
   return parsed;
 }

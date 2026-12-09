@@ -19,27 +19,27 @@ const HOMOGLYPHS = {
 function normalize(text) {
   let normalized = text.toLowerCase();
   // Strip zero-width and formatting characters
-  normalized = normalized.replace(/[​‌‍⁠﻿]/g, '');
+  normalized = normalized.replace(/[​-‍⁠﻿]/g, '');
   // Replace homoglyphs with ASCII equivalents
   for (const [from, to] of Object.entries(HOMOGLYPHS)) {
     normalized = normalized.split(from).join(to);
   }
-  // Collapse repeated punctuation and spaces
-  normalized = normalized.replace(/([\W_])\1+/g, '$1');
-  normalized = normalized.replace(/\s+/g, '');
-  return normalized;
+  // Keep letters and single spaces. Punctuation becomes a separator so "f.u.c.k"
+  // still matches, but letters stay joined so "Dickinson" remains one token.
+  return normalized.replace(/[^a-z]+/g, ' ').trim();
 }
+
+// Match each word as a delimited letter sequence: obfuscation ("f u c k") is
+// caught, while substrings inside real words ("Dickinson", "Scunthorpe") are not.
+const PATTERNS = Array.from(PROFANITY_WORDS).map((word) => ({
+  word,
+  re: new RegExp(`(?:^| )${word.split('').join(' *')}(?:t?ing|s|es|ed|d|er|ers|y|ies)?(?: |$)`),
+}));
 
 export function checkProfanity(text) {
   if (!text || typeof text !== 'string') return { clean: true, matches: [] };
   const normalized = normalize(text);
-  const matches = [];
-  const words = Array.from(PROFANITY_WORDS);
-  for (let i = 0; i < words.length; i++) {
-    if (normalized.includes(words[i])) {
-      matches.push(words[i]);
-    }
-  }
+  const matches = PATTERNS.filter(({ re }) => re.test(normalized)).map(({ word }) => word);
   return { clean: matches.length === 0, matches };
 }
 

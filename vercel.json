@@ -1,5 +1,20 @@
 {
   "rewrites": [
+    {
+      "source": "/",
+      "has": [{ "type": "host", "value": "live.lamt.net" }],
+      "destination": "/live"
+    },
+    {
+      "source": "/",
+      "has": [{ "type": "host", "value": "admin.lamt.net" }],
+      "destination": "/admin"
+    },
+    { "source": "/api/live/state", "destination": "https://lamt-site-production.up.railway.app/api/live/state" },
+    { "source": "/live/state", "destination": "https://lamt-site-production.up.railway.app/api/live/state" },
+    { "source": "/api/calendar/event.ics", "destination": "https://lamt-site-production.up.railway.app/api/calendar/event.ics" },
+    { "source": "/arrival-plan", "destination": "https://lamt-site-production.up.railway.app/arrival-plan" },
+    { "source": "/site-config", "destination": "https://lamt-site-production.up.railway.app/site-config" },
     { "source": "/health", "destination": "https://lamt-site-production.up.railway.app/health" },
     { "source": "/login", "destination": "https://lamt-site-production.up.railway.app/login" },
     { "source": "/logout", "destination": "https://lamt-site-production.up.railway.app/logout" },
@@ -11,12 +26,18 @@
     { "source": "/announcements", "destination": "https://lamt-site-production.up.railway.app/announcements" },
     { "source": "/announcements/:id", "destination": "https://lamt-site-production.up.railway.app/announcements/:id" },
     { "source": "/settings", "destination": "https://lamt-site-production.up.railway.app/settings" },
+    { "source": "/admin/users", "destination": "https://lamt-site-production.up.railway.app/admin/users" },
+    { "source": "/admin/users/:id", "destination": "https://lamt-site-production.up.railway.app/admin/users/:id" },
+    { "source": "/admin/telemetry", "destination": "https://lamt-site-production.up.railway.app/admin/telemetry" },
     { "source": "/schedule", "destination": "https://lamt-site-production.up.railway.app/schedule" },
+    { "source": "/schedule/cascade", "destination": "https://lamt-site-production.up.railway.app/schedule/cascade" },
     { "source": "/schedule/:id", "destination": "https://lamt-site-production.up.railway.app/schedule/:id" },
-    { "source": "/messages", "destination": "https://lamt-site-production.up.railway.app/messages" },
-    { "source": "/messages/:id", "destination": "https://lamt-site-production.up.railway.app/messages/:id" },
     { "source": "/chats", "destination": "https://lamt-site-production.up.railway.app/chats" },
     { "source": "/chat/:id", "destination": "https://lamt-site-production.up.railway.app/chat/:id" },
-    { "source": "/chat/:id/:seg", "destination": "https://lamt-site-production.up.railway.app/chat/:id/:seg" }
+    { "source": "/chat/:id/:seg", "destination": "https://lamt-site-production.up.railway.app/chat/:id/:seg" },
+    { "source": "/push/vapid-key", "destination": "https://lamt-site-production.up.railway.app/push/vapid-key" },
+    { "source": "/push/subscribe", "destination": "https://lamt-site-production.up.railway.app/push/subscribe" },
+    { "source": "/push/unsubscribe", "destination": "https://lamt-site-production.up.railway.app/push/unsubscribe" },
+    { "source": "/push/broadcast", "destination": "https://lamt-site-production.up.railway.app/push/broadcast" }
   ]
 }

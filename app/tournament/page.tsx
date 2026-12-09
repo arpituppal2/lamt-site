@@ -4,7 +4,7 @@ export default function TournamentPage() {
   const schedule = [
     { time: '8:00 AM', event: 'Contestant Check-In', location: 'Outside MS 4000A' },
     { time: '8:45 AM', event: 'Opening Ceremony', location: 'MS 4000A' },
-    { time: '9:15 AM', event: 'Secret Team Round', location: 'MS 4000A, 5200' },
+    { time: '9:15 AM', event: 'Team Round', location: 'MS 4000A, 5200' },
     { time: '10:30 AM', event: 'Algebra / Number Theory', location: 'MS 4000A, 5200' },
     { time: '11:30 AM', event: 'Combinatorics', location: 'MS 4000A, 5200' },
     { time: '12:30 PM', event: 'Lunch & Disputes', location: 'Court of Sciences' },
@@ -21,11 +21,6 @@ export default function TournamentPage() {
           <span className="word">LAMT</span>{' '}
           <span className="word">2026</span>
         </h1>
-        <p className="page-summary mt-5">
-          On <strong>May 17, 2026</strong>, LAMT welcomed <strong>180+ students</strong> from{' '}
-          <strong>8 counties</strong> to the UCLA campus for a free, national-stage team math
-          tournament. Problems, solutions, and results live in the archive.
-        </p>
         <div className="mt-6 flex flex-wrap gap-3">
           <Link href="/archive" className="btn-filled">
             Open Archive
