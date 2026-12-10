@@ -122,8 +122,7 @@ export default function NavbarClient() {
         >
           <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-3 px-4 py-2 min-[901px]:px-8">
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 text-xs sm:text-sm font-extrabold">
-              <span className="inline-flex items-center gap-2 uppercase tracking-wider">
-                <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#B33A2B] animate-pulse" aria-hidden="true" />
+              <span className="uppercase tracking-wider">
                 {isTournament ? 'Tournament Day is live' : 'Pre-download the LAMT Live app for live schedules & campus maps'}
               </span>
               <Link
