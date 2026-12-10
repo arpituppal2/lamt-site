@@ -112,7 +112,7 @@ export default function HomeClient() {
   };
 
   return (
-    <section className="hero-stage relative flex min-h-[clamp(560px,76vh,780px)] flex-col items-start justify-center overflow-hidden bg-[var(--ucla-blue)] dark:bg-[#000000] px-5 py-16 lg:py-24 text-left transition-colors duration-300 sm:px-8 md:px-16">
+    <section className="hero-stage relative flex min-h-[clamp(540px,76vh,760px)] lg:min-h-screen flex-col items-start justify-center overflow-hidden bg-[var(--ucla-blue)] dark:bg-[#000000] px-5 py-12 text-left transition-colors duration-300 sm:px-8 md:px-16">
       <div
         aria-hidden
         className="hero-grid-lines pointer-events-none absolute inset-0 opacity-[0.07]"
@@ -121,13 +121,13 @@ export default function HomeClient() {
           backgroundSize: '40px 40px',
         }}
       />
-      <div className="parallax-slow pointer-events-none select-none absolute right-[-2%] bottom-[-4%] w-[clamp(300px,45vw,620px)] opacity-25 lg:opacity-95">
+      <div className="parallax-slow pointer-events-none absolute select-none right-[-4%] bottom-[-4%] w-[clamp(280px,46vw,440px)] opacity-50 lg:top-0 lg:right-0 lg:bottom-0 lg:left-0 lg:w-auto lg:opacity-100 lg:flex lg:items-center lg:justify-end lg:pr-[2%]">
         <Image
           src="/LAMTBear.png"
           alt=""
           width={700}
           height={700}
-          className="hero-bear-img h-auto w-full object-contain"
+          className="hero-bear-img h-auto w-full lg:w-[clamp(320px,52vw,860px)] max-w-[92vw] max-h-full object-contain"
           priority
         />
       </div>
@@ -168,21 +168,7 @@ export default function HomeClient() {
                 isValidRegisterUrl(comp.registerUrl) &&
                 (siteMode === 'tournament' || visibleComps.length > 1);
 
-              const outlineButtonClass =
-    'inline-flex w-full sm:w-auto items-center justify-center min-h-[3.25rem] border-2 border-white/75 px-6 py-3.5 text-base font-extrabold text-white transition-colors hover:border-[var(--ucla-gold)] hover:bg-[var(--ucla-gold)] hover:text-[var(--ucla-blue-deep)]';
-  const goldButtonClass = 'btn-gold w-full sm:w-auto text-center';
-
-  const renderAppPromptCta = (variant: 'gold' | 'outline') => {
-    if (!showAppPrompt) return null;
-    const cls = variant === 'gold' ? goldButtonClass : outlineButtonClass;
-    return (
-      <button type="button" onClick={() => void triggerInstall()} className={cls}>
-        Get LAMT Live App
-      </button>
-    );
-  };
-
-  return (
+              return (
                 <div
                   key={comp.id}
                   className="flex flex-col justify-between gap-2 py-1"

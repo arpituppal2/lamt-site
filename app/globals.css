@@ -1405,13 +1405,13 @@ label .label-caps {
     transform: translateY(0.25rem) scale(0.97);
   }
   to {
-    opacity: 1;
+    opacity: 0.4;
     transform: none;
   }
 }
 
 .hero-bear-img {
-  opacity: 1;
+  opacity: 0.4;
   transform: none;
 }
 

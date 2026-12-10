@@ -1212,7 +1212,7 @@ app.get('/api/calendar/event.ics', async (req, res) => {
       `DTEND:${formatIcsUtc(endDate)}`,
       `SUMMARY:${escapedSummary}`,
       'LOCATION:UCLA Campus\\, Dodd Hall & Dickson Court North\\, Los Angeles\\, CA',
-      'DESCRIPTION:Open LAMT Live at https://www.lamt.net/live for schedules\\, campus maps\\, and real-time updates.',
+      'DESCRIPTION:Open LAMT Live at https://lamt.net/live for schedules\\, campus maps\\, and real-time updates.',
       'BEGIN:VALARM',
       'ACTION:DISPLAY',
       'DESCRIPTION:LAMT is 7 days away — check roster and logistics on lamt.net/live',

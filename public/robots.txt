@@ -3,3 +3,5 @@ Allow: /
 Disallow: /admin
 Disallow: /live
 Disallow: /api
+
+Sitemap: https://lamt.net/sitemap.xml

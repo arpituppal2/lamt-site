@@ -1,9 +1,16 @@
+import type { Metadata } from 'next';
 import SponsorsSection from './components/SponsorsSection';
 import HomeClient from './components/HomeClient';
 import EmailSection from './components/EmailSection';
 import Image from 'next/image';
 import Link from 'next/link';
 import { getSponsorsByTier } from './lib/sponsors';
+
+export const metadata: Metadata = {
+  alternates: {
+    canonical: '/',
+  },
+};
 
 
 function ProofBand() {
