@@ -14,9 +14,7 @@ import {
   MapPin,
   Megaphone,
   MessageSquare,
-  Moon,
   Send,
-  Sun,
 } from "lucide-react";
 import type {
   AudienceRole,
@@ -492,7 +490,7 @@ function UpdatesFeed({
   );
 }
 
-function GuideSection({ dark, isIos }: { dark: boolean; isIos: boolean }) {
+function GuideSection({ isIos }: { isIos: boolean }) {
   const [selectedVenueId, setSelectedVenueId] = useState<string>(CAMPUS_VENUES[0].id);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
@@ -509,7 +507,7 @@ function GuideSection({ dark, isIos }: { dark: boolean; isIos: boolean }) {
 
       <div className="border border-[#CBD5E1] dark:border-white/12 overflow-hidden">
         <CampusMap
-          dark={dark}
+          dark={false}
           selectedVenueId={selectedVenueId}
           onSelectVenue={setSelectedVenueId}
         />
@@ -1421,7 +1419,6 @@ function LivePageContent() {
   const [simForcePublicShell, setSimForcePublicShell] = useState(false);
 
   // App UI & PWA state
-  const [dark, setDark] = useState(false);
   const [online, setOnline] = useState(true);
   const [isStandalone, setIsStandalone] = useState(false);
   const [isIos, setIsIos] = useState(false);
@@ -1467,11 +1464,10 @@ function LivePageContent() {
   const competitions = parsedSettings.competitions;
 
   useEffect(() => {
+    document.documentElement.classList.remove("dark");
     document.documentElement.classList.add("no-scrollbar", "live-pwa-html");
     const raf = window.requestAnimationFrame(() => {
-      const isDark = document.documentElement.classList.contains("dark");
-      setDark(isDark);
-      syncThemeColorMeta(isDark);
+      syncThemeColorMeta(false);
       setOnline(navigator.onLine);
 
       const standalone =
@@ -1620,17 +1616,6 @@ function LivePageContent() {
     const id = window.setInterval(() => setCountdownNowMs(Date.now()), 1000);
     return () => window.clearInterval(id);
   }, []);
-
-  function toggleTheme() {
-    const next = !dark;
-    setDark(next);
-    document.documentElement.classList.toggle("dark", next);
-    syncThemeColorMeta(next);
-    hapticTick();
-    try {
-      window.localStorage.setItem("lamt-theme", next ? "dark" : "light");
-    } catch {}
-  }
 
   async function selectAudienceRole(nextRole: UserRoleChoice) {
     setAudienceRole(nextRole);
@@ -1870,15 +1855,6 @@ function LivePageContent() {
           {pushSubscribed && (
             <span className="absolute right-1.5 top-1.5 h-[6px] w-[6px] bg-[#FFD100]" />
           )}
-        </button>
-
-        <button
-          type="button"
-          onClick={toggleTheme}
-          aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
-          className="flex h-9 w-9 items-center justify-center text-white hover:bg-white/10"
-        >
-          {dark ? <Sun size={19} strokeWidth={2} /> : <Moon size={19} strokeWidth={2} />}
         </button>
       </div>
     </header>
@@ -2369,7 +2345,7 @@ function LivePageContent() {
 
           {activeTab === "guide" && (
             <div key="tab-guide" className={tabAnimClass}>
-              <GuideSection dark={dark} isIos={isIos} />
+              <GuideSection isIos={isIos} />
             </div>
           )}
 

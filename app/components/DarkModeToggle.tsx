@@ -9,13 +9,13 @@ export default function DarkModeToggle() {
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
-    // Dark is opt-in only. OS preference must not replace Bruin blue identity by default.
+    // Dark is opt-in only, and /live stays strictly in light mode.
     const stored = localStorage.getItem('lamt-theme');
-    const prefersDark = stored === 'dark';
+    const prefersDark = stored === 'dark' && !pathname.startsWith('/live');
     document.documentElement.classList.toggle('dark', prefersDark);
-    setDark(prefersDark);
+    setDark(stored === 'dark');
     setMounted(true);
-  }, []);
+  }, [pathname]);
 
   const toggle = () => {
     const next = !dark;
