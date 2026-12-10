@@ -175,28 +175,18 @@ export default function AnimationEngine() {
     });
 
     // Retrigger CSS hero entrance on soft navigations by bouncing a class.
-    const hero = document.querySelector('.hero-animate-words');
-    if (hero) {
-      hero.classList.remove('hero-run');
-      // force reflow
-      void (hero as HTMLElement).offsetWidth;
-      hero.classList.add('hero-run');
-    }
-    document.querySelectorAll('.program-rule').forEach((rule) => {
-      rule.classList.remove('rule-run');
-      void (rule as HTMLElement).offsetWidth;
-      rule.classList.add('rule-run');
-    });
-    document.querySelectorAll('.hero-enter').forEach((el) => {
-      el.classList.remove('enter-run');
-      void (el as HTMLElement).offsetWidth;
-      el.classList.add('enter-run');
-    });
-    document.querySelectorAll('.hero-bear-img').forEach((bear) => {
-      bear.classList.remove('hero-bear-enter');
-      void (bear as HTMLElement).offsetWidth;
-      bear.classList.add('hero-bear-enter');
-    });
+    // Only add a class that is missing: removing and adding it moves it to the end of the
+    // class list, and that class list then differs from the server HTML (hydration error).
+    const bounce = (selector: string, className: string) => {
+      document.querySelectorAll<HTMLElement>(selector).forEach((el) => {
+        if (el.classList.contains(className)) return;
+        el.classList.add(className);
+      });
+    };
+    bounce('.hero-animate-words', 'hero-run');
+    bounce('.program-rule', 'rule-run');
+    bounce('.hero-enter', 'enter-run');
+    bounce('.hero-bear-img', 'hero-bear-enter');
 
     const cleanups: Array<(() => void) | void> = [
       initNavMorph(),
