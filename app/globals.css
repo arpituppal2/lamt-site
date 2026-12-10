@@ -2384,6 +2384,9 @@ html.live-pwa-html,
 html.live-pwa-html body {
   background-color: #EEF3F8 !important;
   overflow-x: clip;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 
 html.dark.live-pwa-html,

@@ -965,81 +965,83 @@ function LiveChatPanel({
   const displayMessages = [welcomeMessage, ...chat.messages];
 
   return (
-    <div className="flex flex-1 min-h-0 flex-col px-4 pt-5 pb-[calc(60px+env(safe-area-inset-bottom)+16px)]">
-      <EditorialHeading title="Live Help Desk" />
+    <div className="flex flex-1 min-h-0 flex-col bg-[#EEF3F8] dark:bg-[#0B1220]">
+      <div className="px-4 pt-5">
+        <EditorialHeading title="Live Help Desk" />
+      </div>
 
-      <div className="flex flex-1 min-h-0 flex-col border border-[#CBD5E1] bg-[#FFFFFF] dark:border-white/12 dark:bg-[#131C2E]">
-        {wsStatus === "reconnecting" && showReconnectBanner && (
-          <p role="status" className="border-b border-[#FFD100] bg-[#FFD100]/20 px-3.5 py-1.5 text-xs font-bold text-[#0F2439] dark:text-[#F8FAFC]">
-            Reconnecting… Replies may be delayed.
-          </p>
-        )}
-        {wsStatus === "disconnected" && (
-          <button
-            type="button"
-            onClick={retryConnection}
-            className="flex w-full items-center justify-between border-b border-[#B91C1C] bg-[#B91C1C]/10 px-3.5 py-2 text-left text-xs font-bold text-[#B91C1C]"
-          >
-            <span>Connection lost — tap to retry</span>
-            <span aria-hidden="true">↻</span>
-          </button>
-        )}
+      {wsStatus === "reconnecting" && showReconnectBanner && (
+        <p role="status" className="border-y border-[#FFD100] bg-[#FFD100]/20 px-4 py-1.5 text-xs font-bold text-[#0F2439] dark:text-[#F8FAFC]">
+          Reconnecting… Replies may be delayed.
+        </p>
+      )}
+      {wsStatus === "disconnected" && (
+        <button
+          type="button"
+          onClick={retryConnection}
+          className="flex w-full items-center justify-between border-y border-[#B91C1C] bg-[#B91C1C]/10 px-4 py-2 text-left text-xs font-bold text-[#B91C1C]"
+        >
+          <span>Connection lost — tap to retry</span>
+          <span aria-hidden="true">↻</span>
+        </button>
+      )}
 
-        <div className="no-scrollbar flex-1 min-h-0 overflow-y-auto px-3.5 py-3 flex flex-col bg-[#EEF3F8] dark:bg-[#0B1220]">
-          {displayMessages.map((m, i) => {
-            const prev = displayMessages[i - 1];
-            const next = displayMessages[i + 1];
-            const isUser = m.sender === "user";
-            const formattedTime = new Date(m.createdAt).toLocaleTimeString("en-US", {
-              hour: "numeric",
-              minute: "2-digit",
-            });
-            const samePrev = prev && prev.sender === m.sender;
-            const sameNext = next && next.sender === m.sender;
-            const nextTime = next
-              ? new Date(next.createdAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })
-              : "";
-            const showTime = !sameNext || nextTime !== formattedTime;
+      {/* Message bubbles rendered directly on #EEF3F8 canvas (zero outer bordered box) */}
+      <div className="no-scrollbar flex-1 min-h-0 overflow-y-auto px-4 py-3 flex flex-col">
+        {displayMessages.map((m, i) => {
+          const prev = displayMessages[i - 1];
+          const next = displayMessages[i + 1];
+          const isUser = m.sender === "user";
+          const formattedTime = new Date(m.createdAt).toLocaleTimeString("en-US", {
+            hour: "numeric",
+            minute: "2-digit",
+          });
+          const samePrev = prev && prev.sender === m.sender;
+          const sameNext = next && next.sender === m.sender;
+          const nextTime = next
+            ? new Date(next.createdAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })
+            : "";
+          const showTime = !sameNext || nextTime !== formattedTime;
 
-            return (
+          return (
+            <div
+              key={m.id}
+              className={`flex flex-col ${isUser ? "items-end" : "items-start"} ${samePrev ? "mt-1" : "mt-3 first:mt-0"}`}
+            >
               <div
-                key={m.id}
-                className={`flex flex-col ${isUser ? "items-end" : "items-start"} ${samePrev ? "mt-1" : "mt-3 first:mt-0"}`}
+                className={`max-w-[84%] px-3 py-2 text-sm leading-snug ${
+                  isUser
+                    ? "bg-[#226FA8] text-white"
+                    : "border border-[#CBD5E1] bg-[#FFFFFF] text-[#0F2439] dark:border-white/12 dark:bg-[#131C2E] dark:text-[#F8FAFC]"
+                }`}
               >
-                <div
-                  className={`max-w-[84%] px-3 py-2 text-sm leading-snug ${
-                    isUser
-                      ? "bg-[#226FA8] text-white"
-                      : "border border-[#CBD5E1] bg-[#FFFFFF] text-[#0F2439] dark:border-white/12 dark:bg-[#131C2E] dark:text-[#F8FAFC]"
-                  }`}
-                >
-                  <p className="whitespace-pre-line break-words">{m.body}</p>
-                </div>
-                {showTime && (
-                  <span className="mt-1 px-0.5 text-[10px] font-semibold text-[#64748B] dark:text-[#94A3B8]">
-                    {formattedTime}
-                  </span>
-                )}
+                <p className="whitespace-pre-line break-words">{m.body}</p>
               </div>
-            );
-          })}
-          <div ref={endRef} />
-        </div>
+              {showTime && (
+                <span className="mt-1 px-0.5 text-[10px] font-semibold text-[#64748B] dark:text-[#94A3B8]">
+                  {formattedTime}
+                </span>
+              )}
+            </div>
+          );
+        })}
+        <div ref={endRef} />
+      </div>
 
+      {/* Single 1px solid #CBD5E1 top hairline above sticky input/emergency footer */}
+      <div className="border-t border-[#CBD5E1] bg-[#FFFFFF] px-4 pt-2.5 pb-[calc(60px+env(safe-area-inset-bottom)+14px)] dark:border-white/12 dark:bg-[#131C2E]">
         {error && (
-          <p className="border-t border-[#CBD5E1] bg-[#B91C1C]/10 px-3.5 py-1.5 text-xs font-bold text-[#B91C1C]">
+          <p className="mb-2 bg-[#B91C1C]/10 px-3 py-1.5 text-xs font-bold text-[#B91C1C]">
             {error}
           </p>
         )}
 
         {chat.status === "closed" ? (
-          <div className="border-t border-[#CBD5E1] bg-[#FFFFFF] p-3 dark:border-white/12 dark:bg-[#131C2E]">
-            <button type="button" onClick={resetChat} className="w-full bg-[#FFD100] py-2.5 text-sm font-bold text-[#0F2439]">
-              Open Help Desk Again
-            </button>
-          </div>
+          <button type="button" onClick={resetChat} className="w-full bg-[#FFD100] py-2.5 text-sm font-bold text-[#0F2439]">
+            Open Help Desk Again
+          </button>
         ) : (
-          <form onSubmit={send} className="flex items-center gap-2 border-t border-[#CBD5E1] bg-[#FFFFFF] p-2.5 dark:border-white/12 dark:bg-[#131C2E]">
+          <form onSubmit={send} className="flex items-center gap-2">
             <input
               className="flex-1 min-w-0 border border-[#CBD5E1] bg-[#EEF3F8] px-3 py-2 text-base text-[#0F2439] placeholder:text-[#64748B] focus:border-[#226FA8] focus:outline-none dark:border-white/12 dark:bg-[#0B1220] dark:text-[#F8FAFC] dark:focus:border-[#FFD100]"
               value={input}
@@ -1057,34 +1059,34 @@ function LiveChatPanel({
             </button>
           </form>
         )}
-      </div>
 
-      <div className="mt-3 flex flex-col gap-1 text-xs">
-        <div className="flex items-center justify-between gap-2 font-bold text-[#64748B] dark:text-[#94A3B8]">
-          <span>
-            EMAIL STAFF:{" "}
-            <a href="mailto:info@lamt.net" className="text-[#0F2439] underline dark:text-[#F8FAFC]">
-              info@lamt.net
+        <div className="mt-2.5 flex flex-col gap-1 text-xs">
+          <div className="flex items-center justify-between gap-2 font-bold text-[#64748B] dark:text-[#94A3B8]">
+            <span>
+              EMAIL STAFF:{" "}
+              <a href="mailto:info@lamt.net" className="text-[#0F2439] underline dark:text-[#F8FAFC]">
+                info@lamt.net
+              </a>
+            </span>
+            <button
+              type="button"
+              onClick={handleCopyEmail}
+              className="text-[11px] font-bold uppercase tracking-wider text-[#226FA8] dark:text-[#FFD100]"
+            >
+              {copiedEmail ? "Copied!" : "Copy"}
+            </button>
+          </div>
+          <p className="font-bold text-[#B91C1C] dark:text-[#FCA5A5]">
+            UCLA EMERGENCY:{" "}
+            <a href="tel:911" className="underline">
+              911
+            </a>{" "}
+            or{" "}
+            <a href="tel:3108254321" className="underline">
+              UCPD 310-825-4321
             </a>
-          </span>
-          <button
-            type="button"
-            onClick={handleCopyEmail}
-            className="text-[11px] font-bold uppercase tracking-wider text-[#226FA8] dark:text-[#FFD100]"
-          >
-            {copiedEmail ? "Copied!" : "Copy"}
-          </button>
+          </p>
         </div>
-        <p className="font-bold text-[#B91C1C] dark:text-[#FCA5A5]">
-          UCLA EMERGENCY:{" "}
-          <a href="tel:911" className="underline">
-            911
-          </a>{" "}
-          or{" "}
-          <a href="tel:3108254321" className="underline">
-            UCPD 310-825-4321
-          </a>
-        </p>
       </div>
     </div>
   );
@@ -1898,7 +1900,7 @@ function LivePageContent() {
           </div>
         )}
 
-        <div className="mx-auto flex min-h-[100dvh] w-full sm:max-w-[440px] flex-col bg-[#EEF3F8] pb-[calc(64px+env(safe-area-inset-bottom))] dark:bg-[#0B1220] sm:border-x sm:border-[#CBD5E1] dark:sm:border-white/12">
+        <div className="mx-auto flex min-h-[100dvh] w-full sm:max-w-[440px] flex-col bg-[#EEF3F8] border-0 sm:border-x sm:border-[#CBD5E1] dark:bg-[#0B1220] dark:sm:border-white/12">
           {headerChrome(() => setOffseasonTab("home"))}
 
           {offseasonTab === "home" && (
@@ -1949,7 +1951,7 @@ function LivePageContent() {
               </section>
 
               {/* Editorial Canvas Below Hero */}
-              <div className="grid gap-5 px-4 py-5">
+              <div className="grid gap-5 px-4 pt-5 pb-24">
                 {/* Zero-Auth Role Selector */}
                 <div>
                   <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-[#64748B] dark:text-[#94A3B8]">
@@ -2054,7 +2056,7 @@ function LivePageContent() {
           )}
 
           {offseasonTab === "info" && (
-            <div key="offseason-info" className="live-tab-panel--forward flex-1 px-4 py-5">
+            <div key="offseason-info" className="live-tab-panel--forward flex-1 px-4 pt-5 pb-24">
               <EditorialHeading title="Tournament Info" />
 
               <div className="grid divide-y divide-[#CBD5E1] border-b border-[#CBD5E1] dark:divide-white/12 dark:border-white/12">
@@ -2214,13 +2216,13 @@ function LivePageContent() {
       )}
 
       <div
-        className={`mx-auto flex w-full sm:max-w-[440px] flex-col bg-[#EEF3F8] dark:bg-[#0B1220] sm:border-x sm:border-[#CBD5E1] dark:sm:border-white/12 ${
-          activeTab === "help" ? "flex-1 min-h-0 pb-0" : "min-h-[100dvh] pb-[calc(64px+env(safe-area-inset-bottom))]"
+        className={`mx-auto flex w-full sm:max-w-[440px] flex-col bg-[#EEF3F8] border-0 sm:border-x sm:border-[#CBD5E1] dark:bg-[#0B1220] dark:sm:border-white/12 ${
+          activeTab === "help" ? "flex-1 min-h-0" : "min-h-[100dvh]"
         }`}
       >
         {headerChrome(() => switchTab("home"))}
 
-        <main className={activeTab === "help" ? "flex-1 min-h-0 flex flex-col p-0" : "flex-1 px-4 py-5"}>
+        <main className={activeTab === "help" ? "flex-1 min-h-0 flex flex-col p-0" : "flex-1 px-4 pt-5 pb-24"}>
           {!online && (
             <div className={`${activeTab === "help" ? "mx-4 mt-4" : "mb-4"} border-l-4 border-l-[#B91C1C] bg-[#FFFFFF] px-3.5 py-2.5 text-xs font-bold text-[#B91C1C] dark:bg-[#131C2E] dark:text-[#FCA5A5]`}>
               Offline — showing cached schedule and campus guide.
