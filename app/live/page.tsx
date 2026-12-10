@@ -1873,14 +1873,6 @@ function LivePageContent() {
                   UCLA · Dickson Court North &amp; Dodd Hall
                 </dd>
               </div>
-              <div className="py-3">
-                <dt className="text-[11px] font-extrabold uppercase tracking-wider text-[#64748B]">
-                  Roster &amp; Waiver Lock
-                </dt>
-                <dd className="mt-0.5 text-sm font-bold text-[#0F2439]">
-                  Saturday, Feb 20, 2027
-                </dd>
-              </div>
             </dl>
 
             <div className="mt-5 grid gap-2.5 sm:grid-cols-2">

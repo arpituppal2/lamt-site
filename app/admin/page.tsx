@@ -2538,54 +2538,60 @@ export default function AdminPage() {
 
   return (
     <div className="admin-console page-shell pb-[calc(5.25rem+env(safe-area-inset-bottom))] md:pb-12">
-      <header className="page-hero">
-        <h1 className="page-title">LAMT Admin Panel</h1>
-        {currentUser && (
-          <p className="mt-3 text-sm text-[var(--color-text-muted)]">
-            Signed in as <span className="font-extrabold text-[var(--color-text)]">{currentUser.name}</span> ({currentUser.role})
-          </p>
-        )}
-        <div className="mt-6 flex flex-wrap gap-3">
-          <Link href="/live" className="btn-filled">
-            Open Live Page
-          </Link>
-          <Link href="/live?preview=1" className="btn-outline">
-            Preview Live Page
-          </Link>
-          <Link href="/live?preview=1&pwa=1" className="btn-outline">
-            Preview PWA
-          </Link>
-          {!adminStandalone && (
-            <button type="button" onClick={installAdminApp} className="btn-outline">
-              Install Admin App
+      <header className="border-b-2 border-[var(--ucla-gold)] pb-4 pt-3 md:page-hero md:border-b-0 md:pb-0 md:pt-0">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-xl font-extrabold tracking-tight text-[var(--color-text)] md:page-title">
+              LAMT Admin
+            </h1>
+            {currentUser && (
+              <p className="mt-0.5 text-xs text-[var(--color-text-muted)] md:mt-2 md:text-sm">
+                Signed in as <span className="font-extrabold text-[var(--color-text)]">{currentUser.name}</span> ({currentUser.role})
+              </p>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {!adminStandalone && (
+              <>
+                <Link href="/live?preview=1" className="hidden md:inline-flex btn-outline">
+                  Preview Live
+                </Link>
+                <Link href="/live?preview=1&pwa=1" className="hidden md:inline-flex btn-outline">
+                  Preview PWA
+                </Link>
+                <button type="button" onClick={installAdminApp} className="btn-outline !px-3 !py-1.5 !text-xs md:!px-5 md:!py-3 md:!text-sm">
+                  Install Ops
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={toggleAdminPushAlerts}
+              disabled={adminPushBusy}
+              className={`${adminPushSubscribed ? "btn-gold" : "btn-outline"} !px-3 !py-1.5 !text-xs md:!px-5 md:!py-3 md:!text-sm`}
+            >
+              {adminPushBusy
+                ? "..."
+                : adminPushSubscribed
+                  ? "Alerts On ✓"
+                  : "Enable Alerts"}
             </button>
-          )}
-          <button
-            type="button"
-            onClick={toggleAdminPushAlerts}
-            disabled={adminPushBusy}
-            className={adminPushSubscribed ? "btn-gold" : "btn-outline"}
-          >
-            {adminPushBusy
-              ? "Updating..."
-              : adminPushSubscribed
-                ? "Staff Push Alerts On ✓"
-                : "Enable Staff Push Alerts"}
-          </button>
-          <button
-            type="button"
-            onClick={logout}
-            className="btn-danger"
-          >
-            Sign Out
-          </button>
+            <button
+              type="button"
+              onClick={logout}
+              className="btn-danger !px-3 !py-1.5 !text-xs md:!px-5 md:!py-3 md:!text-sm"
+            >
+              Sign Out
+            </button>
+          </div>
         </div>
         {adminPushNotice && (
-          <p className="mt-3 text-xs font-bold text-[var(--ucla-blue)] dark:text-[var(--ucla-gold)]">
+          <p className="mt-2 text-xs font-bold text-[var(--ucla-blue)] dark:text-[var(--ucla-gold)]">
             {adminPushNotice}
           </p>
         )}
-        {loadError && <p className="mt-4 text-sm font-bold text-[#B33A2B]">Sync issue: {loadError} (retrying)</p>}
+        {loadError && <p className="mt-2 text-sm font-bold text-[#B33A2B]">Sync issue: {loadError} (retrying)</p>}
       </header>
 
       <section className={`admin-workspace ${sidebarOpen ? "" : "admin-workspace--collapsed"}`}>
