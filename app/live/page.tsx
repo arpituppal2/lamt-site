@@ -4,6 +4,7 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
+import QRCode from "qrcode";
 import useSWR from "swr";
 import {
   Bell,
@@ -1361,6 +1362,8 @@ function LivePageContent() {
   const [online, setOnline] = useState(true);
   const [installFallback, setInstallFallback] = useState(false);
   const [setupHidden, setSetupHidden] = useState(false);
+  // QR code for laptops. It opens /live?install=1 on a phone, which asks for the app.
+  const [liveQr, setLiveQr] = useState<string | null>(null);
 
   // Live state via SWR (30s interval + focus/visibility/push revalidation)
   const [serverOffsetMs, setServerOffsetMs] = useState(0);
@@ -1666,7 +1669,7 @@ function LivePageContent() {
   // The install CTA belongs on the public page. Inside the app shell there is nothing to install.
   const showInstallCta = !isPwaApp && showAppPrompt;
 
-  // A phone that connects by scanning the laptop banner's QR code lands on /live?install=1.
+  // A phone that connects by scanning the QR code on this page lands on /live?install=1.
   // Ask for the app once per browser session: wait for the browser's install offer, then open it.
   useEffect(() => {
     if (searchParams.get("install") !== "1") return;
@@ -1677,6 +1680,20 @@ function LivePageContent() {
     } catch {}
     void promptInstallOnce();
   }, [searchParams, promptInstallOnce]);
+
+  useEffect(() => {
+    if (isPwaApp || liveQr) return;
+    let active = true;
+    const url = `${window.location.origin}/live?install=1`;
+    QRCode.toDataURL(url, { margin: 1, width: 320, errorCorrectionLevel: "M" })
+      .then((dataUrl) => {
+        if (active) setLiveQr(dataUrl);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [isPwaApp, liveQr]);
 
   useEffect(() => {
     document.documentElement.dataset.lamtPwa = isPwaApp ? "1" : "0";
@@ -1791,34 +1808,39 @@ function LivePageContent() {
     const offseasonStage = (
       <>
         <section
-          className={`relative flex flex-col items-start justify-start overflow-hidden bg-[var(--ucla-blue)] px-6 pt-10 pb-12 text-left text-white md:flex-1 md:justify-center md:px-16 md:py-12 ${
-            isPwaApp ? "" : "md:min-h-[calc(100vh-56px)]"
+          className={`hero-stage relative flex flex-col items-start justify-start overflow-hidden bg-[var(--ucla-blue)] px-5 pt-8 pb-12 text-left text-white transition-colors duration-300 sm:px-8 md:px-16 ${
+            isPwaApp ? "" : "lg:min-h-[calc(100vh-56px)] lg:justify-center lg:py-0"
           }`}
         >
-          <div className="pointer-events-none absolute bottom-[-2%] right-[-6%] w-[70vw] max-w-[300px] select-none opacity-20 md:inset-0 md:flex md:w-auto md:max-w-none md:items-center md:justify-end md:pr-[2%] md:opacity-100">
+          <div className="parallax-slow pointer-events-none absolute hidden select-none right-[-4%] bottom-[-4%] w-[clamp(280px,46vw,440px)] opacity-50 sm:block lg:top-0 lg:right-0 lg:bottom-0 lg:left-0 lg:w-auto lg:opacity-100 lg:flex lg:items-center lg:justify-end lg:pr-[2%]">
             <Image
               src="/LAMTBear.png"
               alt=""
               width={700}
               height={700}
               priority
-              className="h-auto w-full object-contain md:max-h-full md:w-[clamp(300px,48vw,780px)] md:max-w-[90vw] md:opacity-[0.18]"
+              className="hero-bear-img h-auto w-full lg:w-[clamp(320px,52vw,860px)] max-w-[92vw] max-h-full object-contain"
             />
           </div>
 
-          <div className={`relative z-10 w-full ${isPwaPreview ? "" : "mx-auto max-w-2xl"}`}>
-            <div className="max-w-2xl">
+          <div
+            className={`hero-copy relative z-10 w-full ${
+              isPwaPreview ? "" : "max-w-5xl py-4 sm:py-6"
+            }`}
+          >
+            <div className="min-w-0 max-w-2xl">
               <h1
-                className={`hero-animate-words hero-run font-bold leading-tight tracking-tight text-white ${
-                  isPwaPreview ? "text-[28px]" : "text-3xl sm:text-5xl"
+                className={`hero-animate-words hero-run mb-4 font-bold leading-[1.05] tracking-tight text-white sm:mb-5 ${
+                  isPwaPreview ? "text-[28px]" : "text-[clamp(2.35rem,min(7.5vw,12vh),6.5rem)]"
                 }`}
+                style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}
               >
                 <span className="word">{heroHeadline}</span>
               </h1>
-              <div className={`program-rule rule-run mt-4 mb-5 h-[4px] bg-[#FFD100] ${isPwaPreview ? "w-10" : "w-12"}`} />
+              <div className={`program-rule rule-run mb-6 h-[4px] bg-[var(--ucla-gold)] sm:mb-7 ${isPwaPreview ? "w-10" : "w-12"}`} />
 
               {countdown && !countdown.passed && (
-                <div className="mb-4">
+                <div className="mb-5">
                   <p className="text-xs sm:text-sm font-bold uppercase tracking-wider text-white/85">
                     {dynamicEventName} starts in
                   </p>
@@ -1835,8 +1857,8 @@ function LivePageContent() {
               )}
 
               <p
-                className={`leading-relaxed text-white/90 ${
-                  isPwaPreview ? "text-sm" : "text-base sm:text-lg"
+                className={`leading-normal text-white/90 ${
+                  isPwaPreview ? "text-sm" : "text-[clamp(0.95rem,2.4vw,1.25rem)]"
                 }`}
               >
                 {heroSubtitle}
@@ -1867,6 +1889,25 @@ function LivePageContent() {
                 </div>
               )}
             </div>
+
+            {!isPwaPreview && liveQr && (
+              // The QR code is for a laptop screen. A phone that is already here gets the install button instead.
+              <div className="mt-8 hidden w-fit md:block">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={liveQr}
+                  alt="QR code that opens LAMT Live on your phone"
+                  width={128}
+                  height={128}
+                  className="h-28 w-28"
+                />
+                <div className="min-w-0">
+                  <p className="mt-2 text-xs font-extrabold uppercase tracking-wider text-white">
+                    Get LAMT Live on your phone
+                  </p>
+                </div>
+              </div>
+            )}
           </div>
         </section>
 
