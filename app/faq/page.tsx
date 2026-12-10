@@ -28,8 +28,16 @@ const faqs: { q: string; a: ReactNode }[] = [
         or parent chaperones must create an organization account, register their teams or individual
         competitors, and ensure all participants complete the mandatory UCLA Liability Waiver &amp;
         Photo Release by <Strong>Saturday, February 20, 2027</Strong> (our final roster lock for
-        room assignments, nametags, and lunch orders). For step-by-step instructions, consult our
-        ContestDojo Registration Guide or contact{' '}
+        room assignments, nametags, and lunch orders). For step-by-step instructions, consult our{' '}
+        <a
+          className="subtle-link"
+          href="https://drive.google.com/file/d/1lb2FEwj2jX_bonqElGbYXsoDJIMs8M6g/view?usp=sharing"
+          target="_blank"
+          rel="noreferrer"
+        >
+          ContestDojo Registration Guide
+        </a>{' '}
+        or contact{' '}
         <a className="subtle-link" href="mailto:info@lamt.net">
           info@lamt.net
         </a>
