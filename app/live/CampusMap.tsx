@@ -51,10 +51,12 @@ export default function CampusMap({
   dark,
   selectedVenueId,
   onSelectVenue,
+  heightClass = 'h-64 sm:h-80',
 }: {
   dark: boolean;
   selectedVenueId: string;
   onSelectVenue?: (id: string) => void;
+  heightClass?: string;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<import('leaflet').Map | null>(null);
@@ -232,7 +234,7 @@ export default function CampusMap({
     <div
       ref={containerRef}
       aria-label="Interactive UCLA campus venue map"
-      className="h-64 sm:h-80 w-full bg-[#EEF3F8] dark:bg-[#0B1220]"
+      className={`${heightClass} w-full bg-[#EEF3F8]`}
     />
   );
 }

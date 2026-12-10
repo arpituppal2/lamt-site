@@ -199,12 +199,14 @@ function LiveScheduleTimeline({
   eventDateLabel,
   serverOffsetMs,
   loading,
+  desktopMode = false,
 }: {
   schedule: ScheduleItem[];
   eventTitle: string;
   eventDateLabel: string;
   serverOffsetMs: number;
   loading: boolean;
+  desktopMode?: boolean;
 }) {
   const [nowMinutes, setNowMinutes] = useState<number>(-1);
 
@@ -246,7 +248,11 @@ function LiveScheduleTimeline({
   return (
     <section className="grid gap-1">
       {schedule.length > 0 && (
-        <div className="-mx-4 mb-5 border-l-4 border-l-[#226FA8] border-y border-y-[#CBD5E1] bg-[#FFFFFF] px-4 py-3.5 dark:border-l-[#FFD100] dark:border-y-white/12 dark:bg-[#131C2E]">
+        <div
+          className={`${
+            desktopMode ? "-mx-4 md:mx-0 md:border-r" : "-mx-4"
+          } mb-5 border-l-4 border-l-[#226FA8] border-y border-y-[#CBD5E1] bg-[#FFFFFF] px-4 py-3.5`}
+        >
           {current ? (
             <>
               <div className="flex items-center justify-between gap-2">
@@ -334,7 +340,7 @@ function LiveScheduleTimeline({
                 key={item.id}
                 className={`flex items-start gap-3 py-3.5 transition-colors ${
                   isNow
-                    ? "-mx-4 bg-[#FFFFFF] px-4 dark:bg-[#131C2E]"
+                    ? `${desktopMode ? "-mx-4 md:mx-0" : "-mx-4"} bg-[#FFFFFF] px-4`
                     : isDone
                       ? "opacity-50"
                       : ""
@@ -396,6 +402,7 @@ function UpdatesFeed({
   pushSubscribed,
   pushBusy,
   onTogglePush,
+  desktopMode = false,
 }: {
   updates: Update[];
   loading: boolean;
@@ -403,6 +410,7 @@ function UpdatesFeed({
   pushSubscribed: boolean;
   pushBusy: boolean;
   onTogglePush: () => void;
+  desktopMode?: boolean;
 }) {
   return (
     <div className="grid">
@@ -447,7 +455,7 @@ function UpdatesFeed({
                 key={update.id}
                 className={`py-4 ${
                   isNewest
-                    ? "-mx-4 bg-[#FFFFFF] px-4 dark:bg-[#131C2E]"
+                    ? `${desktopMode ? "-mx-4 md:mx-0 md:border-x md:border-[#CBD5E1]" : "-mx-4"} bg-[#FFFFFF] px-4`
                     : ""
                 }`}
               >
@@ -490,7 +498,7 @@ function UpdatesFeed({
   );
 }
 
-function GuideSection({ isIos }: { isIos: boolean }) {
+function GuideSection({ isIos, desktopMode = false }: { isIos: boolean; desktopMode?: boolean }) {
   const [selectedVenueId, setSelectedVenueId] = useState<string>(CAMPUS_VENUES[0].id);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
@@ -505,26 +513,32 @@ function GuideSection({ isIos }: { isIos: boolean }) {
     <div className="grid">
       <EditorialHeading title="Campus Guide" />
 
-      <div className="border border-[#CBD5E1] dark:border-white/12 overflow-hidden">
-        <CampusMap
-          dark={false}
-          selectedVenueId={selectedVenueId}
-          onSelectVenue={setSelectedVenueId}
-        />
-      </div>
+      <div className={desktopMode ? "grid gap-6 md:grid-cols-12 md:items-start md:gap-8" : "grid"}>
+        <div className={`${desktopMode ? "md:col-span-7" : ""} border border-[#CBD5E1] overflow-hidden`}>
+          <CampusMap
+            dark={false}
+            selectedVenueId={selectedVenueId}
+            onSelectVenue={setSelectedVenueId}
+            heightClass={desktopMode ? "h-64 sm:h-80 md:h-[460px]" : "h-64 sm:h-80"}
+          />
+        </div>
 
-      {/* Vertical Venue Directory (zero horizontal scrolling) */}
-      <div className="mt-4 divide-y divide-[#CBD5E1] border-t-2 border-t-[#FFD100] border-b border-b-[#CBD5E1] dark:divide-white/12 dark:border-b-white/12">
-        {CAMPUS_VENUES.map((venue) => {
-          const active = selectedVenueId === venue.id;
-          const mapsHref = buildVenueMapsUrl(venue, isIos);
-          return (
-            <article
-              key={venue.id}
-              className={`py-3.5 transition-colors ${
-                active ? "-mx-4 bg-[#FFFFFF] px-4 dark:bg-[#131C2E]" : ""
-              }`}
-            >
+        {/* Vertical Venue Directory (zero horizontal scrolling) */}
+        <div
+          className={`${
+            desktopMode ? "md:col-span-5" : "mt-4"
+          } divide-y divide-[#CBD5E1] border-t-2 border-t-[#FFD100] border-b border-b-[#CBD5E1]`}
+        >
+          {CAMPUS_VENUES.map((venue) => {
+            const active = selectedVenueId === venue.id;
+            const mapsHref = buildVenueMapsUrl(venue, isIos);
+            return (
+              <article
+                key={venue.id}
+                className={`py-3.5 transition-colors ${
+                  active ? `${desktopMode ? "-mx-4 md:mx-0" : "-mx-4"} bg-[#FFFFFF] px-4` : ""
+                }`}
+              >
               <div className="flex items-start justify-between gap-3">
                 <button
                   type="button"
@@ -567,8 +581,9 @@ function GuideSection({ isIos }: { isIos: boolean }) {
                 </a>
               </div>
             </article>
-          );
-        })}
+            );
+          })}
+        </div>
       </div>
 
       {/* Day-of Logistics: 2-Column Editorial Hairline Grid */}
@@ -576,51 +591,59 @@ function GuideSection({ isIos }: { isIos: boolean }) {
         <h2 className="text-lg font-bold text-[#0F2439] dark:text-[#F8FAFC]">Day-of Logistics</h2>
         <div className="mt-2 h-[2px] w-full bg-[#FFD100]" />
 
-        <div className="grid grid-cols-2 border-b border-[#CBD5E1] dark:border-white/12">
-          <div className="border-r border-b border-[#CBD5E1] p-3.5 dark:border-white/12">
-            <h3 className="inline-block border-b-2 border-[#FFD100] pb-1 text-xs font-bold uppercase tracking-wider text-[#0F2439] dark:text-[#F8FAFC]">
+        <div
+          className={`grid ${
+            desktopMode ? "grid-cols-2 md:grid-cols-4" : "grid-cols-2"
+          } border-b border-[#CBD5E1]`}
+        >
+          <div className="border-r border-b md:border-b-0 border-[#CBD5E1] p-3.5">
+            <h3 className="inline-block border-b-2 border-[#FFD100] pb-1 text-xs font-bold uppercase tracking-wider text-[#0F2439]">
               Info Desk
             </h3>
-            <p className="mt-2 text-xs leading-relaxed text-[#334155] dark:text-[#CBD5E1]">
+            <p className="mt-2 text-xs leading-relaxed text-[#334155]">
               Dickson Court North is the central hub for packets, lost items, and check-in.
             </p>
           </div>
 
-          <div className="border-b border-[#CBD5E1] p-3.5 dark:border-white/12">
-            <h3 className="inline-block border-b-2 border-[#FFD100] pb-1 text-xs font-bold uppercase tracking-wider text-[#0F2439] dark:text-[#F8FAFC]">
+          <div
+            className={`${
+              desktopMode ? "md:border-r md:border-b-0" : ""
+            } border-b border-[#CBD5E1] p-3.5`}
+          >
+            <h3 className="inline-block border-b-2 border-[#FFD100] pb-1 text-xs font-bold uppercase tracking-wider text-[#0F2439]">
               Wi-Fi
             </h3>
-            <p className="mt-2 text-xs leading-relaxed text-[#334155] dark:text-[#CBD5E1]">
-              Connect to <strong className="text-[#0F2439] dark:text-[#F8FAFC]">UCLA-WEB</strong> or{" "}
-              <strong className="text-[#0F2439] dark:text-[#F8FAFC]">eduroam</strong>.
+            <p className="mt-2 text-xs leading-relaxed text-[#334155]">
+              Connect to <strong className="text-[#0F2439]">UCLA-WEB</strong> or{" "}
+              <strong className="text-[#0F2439]">eduroam</strong>.
             </p>
             <button
               type="button"
               onClick={() => handleCopy("wifi", "UCLA-WEB")}
-              className="mt-2 text-[11px] font-bold uppercase tracking-wider text-[#226FA8] underline underline-offset-4 dark:text-[#FFD100]"
+              className="mt-2 text-[11px] font-bold uppercase tracking-wider text-[#226FA8] underline underline-offset-4"
             >
               {copiedKey === "wifi" ? "Copied UCLA-WEB ✓" : "Copy Network"}
             </button>
           </div>
 
-          <div className="border-r border-[#CBD5E1] p-3.5 dark:border-white/12">
-            <h3 className="inline-block border-b-2 border-[#FFD100] pb-1 text-xs font-bold uppercase tracking-wider text-[#0F2439] dark:text-[#F8FAFC]">
+          <div className="border-r border-[#CBD5E1] p-3.5">
+            <h3 className="inline-block border-b-2 border-[#FFD100] pb-1 text-xs font-bold uppercase tracking-wider text-[#0F2439]">
               Disputes
             </h3>
-            <p className="mt-2 text-xs leading-relaxed text-[#334155] dark:text-[#CBD5E1]">
+            <p className="mt-2 text-xs leading-relaxed text-[#334155]">
               Submit score inquiries at Dickson Court North before lunch ends, or message Help.
             </p>
           </div>
 
           <div className="p-3.5">
-            <h3 className="inline-block border-b-2 border-[#FFD100] pb-1 text-xs font-bold uppercase tracking-wider text-[#B91C1C] dark:text-[#FCA5A5]">
+            <h3 className="inline-block border-b-2 border-[#FFD100] pb-1 text-xs font-bold uppercase tracking-wider text-[#B91C1C]">
               Emergency
             </h3>
             <div className="mt-2 flex flex-col gap-1.5 text-xs font-bold">
-              <a href="tel:911" className="text-[#B91C1C] underline underline-offset-2 dark:text-[#FCA5A5]">
+              <a href="tel:911" className="text-[#B91C1C] underline underline-offset-2">
                 Call 911
               </a>
-              <a href="tel:3108254321" className="text-[#0F2439] underline underline-offset-2 dark:text-[#F8FAFC]">
+              <a href="tel:3108254321" className="text-[#0F2439] underline underline-offset-2">
                 UCPD 310-825-4321
               </a>
             </div>
@@ -634,10 +657,12 @@ function GuideSection({ isIos }: { isIos: boolean }) {
 function LiveChatPanel({
   active,
   liveDayActive,
+  desktopMode = false,
   onStaffMessage,
 }: {
   active: boolean;
   liveDayActive: boolean;
+  desktopMode?: boolean;
   onStaffMessage: (msgId: number) => void;
 }) {
   const [chatId, setChatId] = useState<number | null>(null);
@@ -883,7 +908,11 @@ function LiveChatPanel({
 
   if (!liveDayActive) {
     return (
-      <div className="grid px-4 pt-5 pb-[calc(76px+env(safe-area-inset-bottom))]">
+      <div
+        className={`grid px-4 pt-5 pb-[calc(76px+env(safe-area-inset-bottom))] ${
+          desktopMode ? "md:px-0 md:py-10 md:max-w-3xl" : ""
+        }`}
+      >
         <EditorialHeading title="Live Help Desk" />
         <p className="text-sm leading-relaxed text-[#334155] dark:text-[#CBD5E1]">
           Live chat opens on tournament day so staff can assist teams in real time.
@@ -933,7 +962,11 @@ function LiveChatPanel({
 
   if (!chat) {
     return (
-      <div className="grid px-4 pt-5 pb-[calc(76px+env(safe-area-inset-bottom))]">
+      <div
+        className={`grid px-4 pt-5 pb-[calc(76px+env(safe-area-inset-bottom))] ${
+          desktopMode ? "md:px-0 md:py-10 md:max-w-3xl" : ""
+        }`}
+      >
         <EditorialHeading title="Live Help Desk" />
 
         {notFound && (
@@ -1008,8 +1041,8 @@ function LiveChatPanel({
   const displayMessages = [welcomeMessage, ...chat.messages];
 
   return (
-    <div className="flex flex-1 min-h-0 flex-col bg-[#EEF3F8] dark:bg-[#0B1220]">
-      <div className="px-4 pt-5">
+    <div className="flex flex-1 min-h-0 flex-col bg-[#EEF3F8]">
+      <div className={desktopMode ? "px-4 pt-5 md:px-0 md:pt-8" : "px-4 pt-5"}>
         <EditorialHeading title="Live Help Desk" />
       </div>
 
@@ -1030,7 +1063,7 @@ function LiveChatPanel({
       )}
 
       {/* Message bubbles rendered directly on #EEF3F8 canvas (zero outer bordered box) */}
-      <div className="no-scrollbar flex-1 min-h-0 overflow-y-auto px-4 py-3 flex flex-col">
+      <div className={`no-scrollbar flex-1 min-h-0 overflow-y-auto px-4 py-3 flex flex-col ${desktopMode ? "md:px-0" : ""}`}>
         {displayMessages.map((m, i) => {
           const prev = displayMessages[i - 1];
           const next = displayMessages[i + 1];
@@ -1072,7 +1105,11 @@ function LiveChatPanel({
       </div>
 
       {/* Single 1px solid #CBD5E1 top hairline above sticky input/emergency footer */}
-      <div className="border-t border-[#CBD5E1] bg-[#FFFFFF] px-4 pt-2.5 pb-[calc(60px+env(safe-area-inset-bottom)+14px)] dark:border-white/12 dark:bg-[#131C2E]">
+      <div
+        className={`border-t border-[#CBD5E1] bg-[#FFFFFF] px-4 pt-2.5 pb-[calc(60px+env(safe-area-inset-bottom)+14px)] ${
+          desktopMode ? "md:border md:pb-4 md:mb-6" : ""
+        }`}
+      >
         {error && (
           <p className="mb-2 bg-[#B91C1C]/10 px-3 py-1.5 text-xs font-bold text-[#B91C1C]">
             {error}
@@ -1819,43 +1856,95 @@ function LivePageContent() {
     window.setTimeout(() => setCopiedInfoEmail(false), 1800);
   }
 
-  const headerChrome = (onLogoClick: () => void) => (
-    <header className="sticky top-0 z-50 flex h-14 items-center justify-between bg-[#226FA8] px-4 dark:bg-[#0F2439]">
-      <button
-        type="button"
-        onClick={onLogoClick}
-        aria-label="Go to LAMT Live Home"
-        className="flex items-center gap-2 text-left"
-      >
-        <Image
-          src="/LAMTBear.png"
-          alt="LAMT Bear"
-          width={36}
-          height={28}
-          priority
-          className="h-7 w-auto shrink-0 object-contain"
-        />
-        <span className="flex items-baseline">
-          <span className="text-base font-bold tracking-tight text-white">LAMT</span>
-          <span className="ml-1.5 text-xs font-semibold uppercase tracking-wider text-[#FFD100]">
-            LIVE
-          </span>
-        </span>
-      </button>
+  const desktopMode = !isPwaPreview;
 
-      <div className="flex items-center gap-1">
+  const headerChrome = (
+    onLogoClick: () => void,
+    desktopNavItems: {
+      key: string;
+      label: string;
+      selected: boolean;
+      badge?: boolean;
+      onClick: () => void;
+    }[],
+  ) => (
+    <header className="sticky top-0 z-50 w-full bg-[#226FA8]">
+      <div
+        className={`mx-auto flex h-14 items-center justify-between px-4 ${
+          desktopMode ? "md:h-16 md:max-w-[1200px] md:px-8" : ""
+        }`}
+      >
         <button
           type="button"
-          onClick={toggleNotifications}
-          disabled={pushBusy}
-          aria-label={pushSubscribed ? "Turn off push alerts" : "Turn on push alerts"}
-          className="relative flex h-9 w-9 items-center justify-center text-white hover:bg-white/10"
+          onClick={onLogoClick}
+          aria-label="Go to LAMT Live Home"
+          className="flex items-center gap-2 text-left"
         >
-          <Bell size={19} strokeWidth={2} />
-          {pushSubscribed && (
-            <span className="absolute right-1.5 top-1.5 h-[6px] w-[6px] bg-[#FFD100]" />
-          )}
+          <Image
+            src="/LAMTBear.png"
+            alt="LAMT Bear"
+            width={36}
+            height={28}
+            priority
+            className="h-7 w-auto shrink-0 object-contain"
+          />
+          <span className="flex items-baseline">
+            <span className="text-base font-bold tracking-tight text-white">LAMT</span>
+            <span className="ml-1.5 text-xs font-semibold uppercase tracking-wider text-[#FFD100]">
+              LIVE
+            </span>
+          </span>
         </button>
+
+        <div className="flex items-center gap-1 md:gap-2">
+          {desktopMode && (
+            <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-1 mr-2">
+              {desktopNavItems.map((item) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={item.onClick}
+                  aria-current={item.selected ? "page" : undefined}
+                  className={`relative px-3.5 py-2 text-xs font-extrabold uppercase tracking-[0.06em] transition-colors ${
+                    item.selected
+                      ? "bg-[#FFFFFF] text-[#226FA8]"
+                      : "text-white/85 hover:bg-white/10 hover:text-white"
+                  }`}
+                >
+                  <span className="relative inline-flex items-center gap-1.5">
+                    <span>{item.label}</span>
+                    {item.badge && (
+                      <span
+                        className={`h-[6px] w-[6px] ${
+                          item.selected ? "bg-[#226FA8]" : "bg-[#FFD100]"
+                        }`}
+                      />
+                    )}
+                  </span>
+                </button>
+              ))}
+              <Link
+                href="/"
+                className="ml-2 border border-white/35 px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-white/90 transition-colors hover:border-[#FFD100] hover:text-[#FFD100]"
+              >
+                Main Site
+              </Link>
+            </nav>
+          )}
+
+          <button
+            type="button"
+            onClick={toggleNotifications}
+            disabled={pushBusy}
+            aria-label={pushSubscribed ? "Turn off push alerts" : "Turn on push alerts"}
+            className="relative flex h-9 w-9 items-center justify-center text-white hover:bg-white/10"
+          >
+            <Bell size={19} strokeWidth={2} />
+            {pushSubscribed && (
+              <span className="absolute right-1.5 top-1.5 h-[6px] w-[6px] bg-[#FFD100]" />
+            )}
+          </button>
+        </div>
       </div>
     </header>
   );
@@ -1907,9 +1996,9 @@ function LivePageContent() {
     const currentRoleSection = roleCopy[audienceRole];
 
     return (
-      <div className="live-pwa-root min-h-[100dvh] w-full bg-[#EEF3F8] dark:bg-[#0B1220]">
+      <div className="live-pwa-root min-h-[100dvh] w-full bg-[#EEF3F8]">
         {isPwaPreview && (
-          <div className="mx-auto w-full sm:max-w-[440px] sm:border-x border-b border-[#CBD5E1] bg-[#FFD100] px-4 py-2 text-xs font-bold text-[#0F2439] flex items-center justify-between gap-2">
+          <div className="mx-auto w-full max-w-[440px] border-x border-b border-[#CBD5E1] bg-[#FFD100] px-4 py-2 text-xs font-bold text-[#0F2439] flex items-center justify-between gap-2">
             <span>Previewing Public Offseason ({tournamentMode})</span>
             <button
               type="button"
@@ -1921,64 +2010,93 @@ function LivePageContent() {
           </div>
         )}
 
-        <div className="mx-auto flex min-h-[100dvh] w-full sm:max-w-[440px] flex-col bg-[#EEF3F8] border-0 sm:border-x sm:border-[#CBD5E1] dark:bg-[#0B1220] dark:sm:border-white/12">
-          {headerChrome(() => setOffseasonTab("home"))}
+        <div
+          className={
+            desktopMode
+              ? "flex min-h-[100dvh] w-full flex-col bg-[#EEF3F8]"
+              : "mx-auto flex min-h-[100dvh] w-full max-w-[440px] flex-col bg-[#EEF3F8] border-x border-[#CBD5E1]"
+          }
+        >
+          {headerChrome(
+            () => setOffseasonTab("home"),
+            offseasonNavTabs.map((item) => ({
+              key: item.key,
+              label: item.label,
+              selected: offseasonTab === item.key,
+              onClick: () => {
+                hapticTick();
+                setOffseasonTab(item.key);
+              },
+            })),
+          )}
 
           {offseasonTab === "home" && (
             <div key="offseason-home" className="live-tab-panel--forward flex-1">
               {/* Full-bleed Offseason Hero matching lamt.net */}
-              <section className="relative overflow-hidden bg-[#226FA8] px-5 pt-7 pb-8 text-white dark:bg-[#0F2439]">
-                <div className="pointer-events-none absolute -bottom-2 right-2 opacity-[0.12]">
-                  <Image src="/LAMTBear.png" alt="" width={180} height={140} className="h-32 w-auto object-contain" />
-                </div>
+              <section className="relative overflow-hidden bg-[#226FA8] text-white">
+                <div
+                  className={`relative mx-auto px-5 pt-7 pb-8 ${
+                    desktopMode ? "max-w-[1200px] md:px-8 md:py-12" : ""
+                  }`}
+                >
+                  <div className="pointer-events-none absolute -bottom-2 right-2 md:right-8 opacity-[0.12]">
+                    <Image src="/LAMTBear.png" alt="" width={180} height={140} className="h-32 md:h-40 w-auto object-contain" />
+                  </div>
 
-                <div className="relative z-10">
-                  <h1 className="text-[26px] font-bold leading-tight tracking-tight text-white">
-                    {heroHeadline}
-                  </h1>
-                  <div className="mt-3 mb-3 h-[3px] w-[28px] bg-[#FFD100]" />
+                  <div className="relative z-10 max-w-2xl">
+                    <h1 className="text-[26px] md:text-4xl font-bold leading-tight tracking-tight text-white">
+                      {heroHeadline}
+                    </h1>
+                    <div className="mt-3 mb-3 h-[3px] w-[28px] bg-[#FFD100]" />
 
-                  {countdown && !countdown.passed && (
-                    <div className="mb-3">
-                      <p className="text-xs font-semibold uppercase tracking-wider text-white/85">
-                        {dynamicEventName} starts in
-                      </p>
-                      <p className="mt-1 text-xl font-bold tabular-nums text-[#FFD100]">
-                        {countdown.days}d · {String(countdown.hours).padStart(2, "0")}h ·{" "}
-                        {String(countdown.minutes).padStart(2, "0")}m ·{" "}
-                        {String(countdown.seconds).padStart(2, "0")}s
-                      </p>
-                    </div>
-                  )}
+                    {countdown && !countdown.passed && (
+                      <div className="mb-3">
+                        <p className="text-xs font-semibold uppercase tracking-wider text-white/85">
+                          {dynamicEventName} starts in
+                        </p>
+                        <p className="mt-1 text-xl md:text-2xl font-bold tabular-nums text-[#FFD100]">
+                          {countdown.days}d · {String(countdown.hours).padStart(2, "0")}h ·{" "}
+                          {String(countdown.minutes).padStart(2, "0")}m ·{" "}
+                          {String(countdown.seconds).padStart(2, "0")}s
+                        </p>
+                      </div>
+                    )}
 
-                  <p className="text-sm leading-relaxed text-white/90">{heroSubtitle}</p>
+                    <p className="text-sm md:text-base leading-relaxed text-white/90">{heroSubtitle}</p>
 
-                  {openRegs.length > 0 && (
-                    <div className="mt-4 flex flex-wrap gap-2">
-                      {openRegs.map((comp) => (
-                        <a
-                          key={comp.id}
-                          href={comp.registerUrl}
-                          target={comp.registerUrl.startsWith("/") ? undefined : "_blank"}
-                          rel={comp.registerUrl.startsWith("/") ? undefined : "noreferrer"}
-                          className="bg-[#FFD100] px-4 py-2.5 text-xs font-bold text-[#0F2439]"
-                        >
-                          {comp.name ? `Register for ${comp.name}` : "Register"}
-                        </a>
-                      ))}
-                    </div>
-                  )}
+                    {openRegs.length > 0 && (
+                      <div className="mt-4 flex flex-wrap gap-2">
+                        {openRegs.map((comp) => (
+                          <a
+                            key={comp.id}
+                            href={comp.registerUrl}
+                            target={comp.registerUrl.startsWith("/") ? undefined : "_blank"}
+                            rel={comp.registerUrl.startsWith("/") ? undefined : "noreferrer"}
+                            className="bg-[#FFD100] px-4 py-2.5 text-xs font-bold text-[#0F2439]"
+                          >
+                            {comp.name ? `Register for ${comp.name}` : "Register"}
+                          </a>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </section>
 
               {/* Editorial Canvas Below Hero */}
-              <div className="grid gap-5 px-4 pt-5 pb-24">
+              <div
+                className={`mx-auto w-full px-4 pt-5 pb-24 grid gap-5 ${
+                  desktopMode
+                    ? "max-w-[1200px] md:grid-cols-12 md:items-start md:gap-8 md:px-8 md:py-10"
+                    : ""
+                }`}
+              >
                 {/* Zero-Auth Role Selector */}
-                <div>
-                  <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-[#64748B] dark:text-[#94A3B8]">
+                <div className={desktopMode ? "md:col-start-1 md:col-span-7" : ""}>
+                  <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
                     Select your role
                   </p>
-                  <div className="grid grid-cols-3 border border-[#CBD5E1] bg-[#FFFFFF] divide-x divide-[#CBD5E1] dark:border-white/12 dark:bg-[#131C2E] dark:divide-white/12">
+                  <div className="grid grid-cols-3 border border-[#CBD5E1] bg-[#FFFFFF] divide-x divide-[#CBD5E1]">
                     {(
                       [
                         { key: "competitor", label: "Competitor" },
@@ -1995,7 +2113,7 @@ function LivePageContent() {
                           className={`py-2.5 text-xs font-bold transition-colors ${
                             active
                               ? "bg-[#226FA8] text-white"
-                              : "text-[#0F2439] hover:bg-[#EEF3F8] dark:text-[#CBD5E1] dark:hover:bg-[#0B1220]"
+                              : "text-[#0F2439] hover:bg-[#EEF3F8]"
                           }`}
                         >
                           {opt.label}
@@ -2007,78 +2125,98 @@ function LivePageContent() {
 
                 {/* 3-Step Alert Setup Checklist */}
                 {!setupHidden && (
-                  <SetupCard
-                    isStandalone={effectiveStandalone}
-                    canInstall={Boolean(installPrompt)}
-                    installFallback={installFallback}
-                    isIos={isIos}
-                    pushSupported={pushSupported}
-                    pushSubscribed={pushSubscribed}
-                    pushBusy={pushBusy}
-                    pushNotice={pushNotice}
-                    onInstall={triggerInstall}
-                    onTogglePush={toggleNotifications}
-                    onDismiss={dismissSetup}
-                  />
-                )}
-
-                {/* Dynamic .ics CTA shown ONLY when a target date is set in Admin */}
-                {hasValidTarget && (
-                  <a
-                    href={CALENDAR_ICS_URL}
-                    download
-                    className="flex w-full items-center justify-center gap-2 bg-[#FFD100] px-4 py-3 text-xs font-bold uppercase tracking-wider text-[#0F2439]"
+                  <div
+                    className={
+                      desktopMode
+                        ? "md:col-start-8 md:col-span-5 md:row-start-1 md:row-span-2 md:border-x md:border-[#CBD5E1]"
+                        : ""
+                    }
                   >
-                    <Calendar size={16} strokeWidth={2} />
-                    <span>
-                      Add {dynamicDateLabel || dynamicEventName} to Calendar (.ics)
-                    </span>
-                  </a>
+                    <SetupCard
+                      isStandalone={effectiveStandalone}
+                      canInstall={Boolean(installPrompt)}
+                      installFallback={installFallback}
+                      isIos={isIos}
+                      pushSupported={pushSupported}
+                      pushSubscribed={pushSubscribed}
+                      pushBusy={pushBusy}
+                      pushNotice={pushNotice}
+                      onInstall={triggerInstall}
+                      onTogglePush={toggleNotifications}
+                      onDismiss={dismissSetup}
+                    />
+                  </div>
                 )}
 
-                {/* Final-Week Arrival Plan Card (toggled by Admin site_config) */}
-                {siteConfig?.showArrivalPrompt && <ArrivalPlanCard role={audienceRole} />}
+                <div
+                  className={`grid gap-5 ${
+                    desktopMode ? "md:col-start-1 md:col-span-7" : ""
+                  }`}
+                >
+                  {/* Dynamic .ics CTA shown ONLY when a target date is set in Admin */}
+                  {hasValidTarget && (
+                    <a
+                      href={CALENDAR_ICS_URL}
+                      download
+                      className="flex w-full items-center justify-center gap-2 bg-[#FFD100] px-4 py-3 text-xs font-bold uppercase tracking-wider text-[#0F2439]"
+                    >
+                      <Calendar size={16} strokeWidth={2} />
+                      <span>
+                        Add {dynamicDateLabel || dynamicEventName} to Calendar (.ics)
+                      </span>
+                    </a>
+                  )}
 
-                {/* Role-Filtered Editorial Links */}
-                <section>
-                  <h2 className="inline-block border-b-2 border-[#FFD100] pb-1 text-sm font-bold uppercase tracking-wider text-[#0F2439] dark:text-[#F8FAFC]">
-                    {currentRoleSection.heading}
-                  </h2>
-                  <div className="mt-2 divide-y divide-[#CBD5E1] border-t border-b border-[#CBD5E1] dark:divide-white/12 dark:border-white/12">
-                    {currentRoleSection.items.map((item) =>
-                      item.external ? (
-                        <a
-                          key={item.label}
-                          href={item.href}
-                          target={item.href.startsWith("http") ? "_blank" : undefined}
-                          rel={item.href.startsWith("http") ? "noopener noreferrer" : undefined}
-                          className="flex items-center justify-between gap-3 py-3.5"
-                        >
-                          <div>
-                            <p className="text-sm font-bold text-[#0F2439] dark:text-[#F8FAFC]">{item.label}</p>
-                            <p className="mt-0.5 text-xs text-[#64748B] dark:text-[#94A3B8]">{item.desc}</p>
-                          </div>
-                          <span aria-hidden="true" className="text-sm font-bold text-[#226FA8] dark:text-[#FFD100]">→</span>
-                        </a>
-                      ) : (
-                        <Link key={item.label} href={item.href} className="flex items-center justify-between gap-3 py-3.5">
-                          <div>
-                            <p className="text-sm font-bold text-[#0F2439] dark:text-[#F8FAFC]">{item.label}</p>
-                            <p className="mt-0.5 text-xs text-[#64748B] dark:text-[#94A3B8]">{item.desc}</p>
-                          </div>
-                          <span aria-hidden="true" className="text-sm font-bold text-[#226FA8] dark:text-[#FFD100]">→</span>
-                        </Link>
-                      ),
-                    )}
-                  </div>
-                </section>
+                  {/* Final-Week Arrival Plan Card (toggled by Admin site_config) */}
+                  {siteConfig?.showArrivalPrompt && <ArrivalPlanCard role={audienceRole} />}
+
+                  {/* Role-Filtered Editorial Links */}
+                  <section>
+                    <h2 className="inline-block border-b-2 border-[#FFD100] pb-1 text-sm font-bold uppercase tracking-wider text-[#0F2439]">
+                      {currentRoleSection.heading}
+                    </h2>
+                    <div className="mt-2 divide-y divide-[#CBD5E1] border-t border-b border-[#CBD5E1]">
+                      {currentRoleSection.items.map((item) =>
+                        item.external ? (
+                          <a
+                            key={item.label}
+                            href={item.href}
+                            target={item.href.startsWith("http") ? "_blank" : undefined}
+                            rel={item.href.startsWith("http") ? "noopener noreferrer" : undefined}
+                            className="flex items-center justify-between gap-3 py-3.5"
+                          >
+                            <div>
+                              <p className="text-sm font-bold text-[#0F2439]">{item.label}</p>
+                              <p className="mt-0.5 text-xs text-[#64748B]">{item.desc}</p>
+                            </div>
+                            <span aria-hidden="true" className="text-sm font-bold text-[#226FA8]">→</span>
+                          </a>
+                        ) : (
+                          <Link key={item.label} href={item.href} className="flex items-center justify-between gap-3 py-3.5">
+                            <div>
+                              <p className="text-sm font-bold text-[#0F2439]">{item.label}</p>
+                              <p className="mt-0.5 text-xs text-[#64748B]">{item.desc}</p>
+                            </div>
+                            <span aria-hidden="true" className="text-sm font-bold text-[#226FA8]">→</span>
+                          </Link>
+                        ),
+                      )}
+                    </div>
+                  </section>
+                </div>
               </div>
             </div>
           )}
 
           {offseasonTab === "info" && (
-            <div key="offseason-info" className="live-tab-panel--forward flex-1 px-4 pt-5 pb-24">
-              <EditorialHeading title="Tournament Info" />
+            <div
+              key="offseason-info"
+              className={`live-tab-panel--forward mx-auto w-full flex-1 px-4 pt-5 pb-24 ${
+                desktopMode ? "max-w-[1200px] md:px-8 md:py-10" : ""
+              }`}
+            >
+              <div className={desktopMode ? "max-w-3xl" : ""}>
+                <EditorialHeading title="Tournament Info" />
 
               <div className="grid divide-y divide-[#CBD5E1] border-b border-[#CBD5E1] dark:divide-white/12 dark:border-white/12">
                 <section className="pb-4">
@@ -2133,13 +2271,16 @@ function LivePageContent() {
                   <span aria-hidden="true">→</span>
                 </Link>
               </div>
+              </div>
             </div>
           )}
 
-          {/* Fixed Bottom 2-Tab Bar */}
+          {/* Fixed Bottom 2-Tab Bar (hidden on laptop/desktop unless simulating ?pwa=1) */}
           <nav
             aria-label="Offseason navigation"
-            className="fixed bottom-0 inset-x-0 z-50 mx-auto w-full sm:max-w-[440px] border-t border-[#CBD5E1] bg-[#226FA8] pb-[env(safe-area-inset-bottom)] dark:border-white/15 dark:bg-[#0F2439] after:content-[''] after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-[120px] after:bg-[#226FA8] dark:after:bg-[#0F2439]"
+            className={`fixed bottom-0 inset-x-0 z-50 border-t border-[#CBD5E1] bg-[#226FA8] pb-[env(safe-area-inset-bottom)] after:content-[''] after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-[120px] after:bg-[#226FA8] ${
+              isPwaPreview ? "mx-auto w-full max-w-[440px]" : "w-full md:hidden"
+            }`}
           >
             <div className="grid h-[60px] grid-cols-2">
               {offseasonNavTabs.map((item) => {
@@ -2196,7 +2337,7 @@ function LivePageContent() {
       }`}
     >
       {isPwaPreview && (
-        <div className="mx-auto w-full sm:max-w-[440px] sm:border-x border-b border-[#CBD5E1] bg-[#FFD100] px-4 py-2 text-xs font-bold text-[#0F2439] flex flex-wrap items-center justify-between gap-2">
+        <div className="mx-auto w-full max-w-[440px] border-x border-b border-[#CBD5E1] bg-[#FFD100] px-4 py-2 text-xs font-bold text-[#0F2439] flex flex-wrap items-center justify-between gap-2">
           <span>PWA Preview ({tournamentMode})</span>
           <div className="flex items-center gap-2">
             <button
@@ -2227,23 +2368,46 @@ function LivePageContent() {
       )}
 
       {isPreview && !isPwaPreview && (
-        <div className="mx-auto w-full sm:max-w-[440px] sm:border-x border-b border-[#CBD5E1] bg-[#FFD100] px-4 py-2 text-xs font-bold text-[#0F2439] flex flex-wrap items-center justify-between gap-2">
-          <span>Staff preview — public in {tournamentMode}</span>
-          <div className="flex gap-3">
-            <Link href="/admin" className="underline">Admin</Link>
-            <Link href="/live?preview=1&pwa=1" className="underline">PWA Preview</Link>
+        <div className="w-full border-b border-[#CBD5E1] bg-[#FFD100]">
+          <div className="mx-auto w-full max-w-[1200px] px-4 md:px-8 py-2 text-xs font-bold text-[#0F2439] flex flex-wrap items-center justify-between gap-2">
+            <span>Staff preview — public in {tournamentMode}</span>
+            <div className="flex gap-3">
+              <Link href="/admin" className="underline">Admin</Link>
+              <Link href="/live?preview=1&pwa=1" className="underline">PWA Preview</Link>
+            </div>
           </div>
         </div>
       )}
 
       <div
-        className={`mx-auto flex w-full sm:max-w-[440px] flex-col bg-[#EEF3F8] border-0 sm:border-x sm:border-[#CBD5E1] dark:bg-[#0B1220] dark:sm:border-white/12 ${
-          activeTab === "help" ? "flex-1 min-h-0" : "min-h-[100dvh]"
-        }`}
+        className={`${
+          isPwaPreview
+            ? "mx-auto flex w-full max-w-[440px] flex-col border-x border-[#CBD5E1] bg-[#EEF3F8]"
+            : "flex w-full flex-col bg-[#EEF3F8]"
+        } ${activeTab === "help" ? "flex-1 min-h-0" : "min-h-[100dvh]"}`}
       >
-        {headerChrome(() => switchTab("home"))}
+        {headerChrome(
+          () => switchTab("home"),
+          liveNavTabs.map((item) => ({
+            key: item.key,
+            label: item.label,
+            selected: activeTab === item.key,
+            badge: item.badge,
+            onClick: () => switchTab(item.key),
+          })),
+        )}
 
-        <main className={activeTab === "help" ? "flex-1 min-h-0 flex flex-col p-0" : "flex-1 px-4 pt-5 pb-24"}>
+        <main
+          className={
+            activeTab === "help"
+              ? desktopMode
+                ? "mx-auto w-full max-w-4xl flex-1 min-h-0 flex flex-col p-0 md:px-8"
+                : "flex-1 min-h-0 flex flex-col p-0"
+              : desktopMode
+                ? "mx-auto w-full max-w-[1200px] flex-1 px-4 pt-5 pb-24 md:px-8 md:py-10"
+                : "flex-1 px-4 pt-5 pb-24"
+          }
+        >
           {!online && (
             <div className={`${activeTab === "help" ? "mx-4 mt-4" : "mb-4"} border-l-4 border-l-[#B91C1C] bg-[#FFFFFF] px-3.5 py-2.5 text-xs font-bold text-[#B91C1C] dark:bg-[#131C2E] dark:text-[#FCA5A5]`}>
               Offline — showing cached schedule and campus guide.
@@ -2278,24 +2442,35 @@ function LivePageContent() {
           )}
 
           {activeTab === "home" && (
-            <div key="tab-home" className={`${tabAnimClass} grid gap-5`}>
+            <div
+              key="tab-home"
+              className={`${tabAnimClass} grid gap-5 ${
+                desktopMode ? "md:grid-cols-12 md:items-start md:gap-8" : ""
+              }`}
+            >
               {latestUpdate && (
-                <section className="-mx-4 border-l-4 border-l-[#FFD100] border-t border-t-[#CBD5E1] border-b border-b-[#CBD5E1] bg-[#FFFFFF] px-4 py-3.5 dark:border-t-white/12 dark:border-b-white/12 dark:bg-[#131C2E]">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#226FA8] dark:text-[#FFD100]">
+                <section
+                  className={`${
+                    desktopMode
+                      ? "-mx-4 md:mx-0 md:col-start-9 md:col-span-4 md:row-start-1 md:border-r"
+                      : "-mx-4"
+                  } border-l-4 border-l-[#FFD100] border-t border-t-[#CBD5E1] border-b border-b-[#CBD5E1] bg-[#FFFFFF] px-4 py-3.5`}
+                >
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#226FA8]">
                     LATEST UPDATE · {latestUpdate.timestamp}
                   </p>
                   {latestUpdate.title && (
-                    <h2 className="mt-1 text-base font-bold text-[#0F2439] dark:text-[#F8FAFC]">
+                    <h2 className="mt-1 text-base font-bold text-[#0F2439]">
                       {latestUpdate.title}
                     </h2>
                   )}
-                  <p className="mt-1 line-clamp-2 text-sm text-[#334155] dark:text-[#CBD5E1]">
+                  <p className="mt-1 line-clamp-2 text-sm text-[#334155]">
                     {latestUpdate.body}
                   </p>
                   <button
                     type="button"
                     onClick={() => switchTab("updates")}
-                    className="mt-2 text-xs font-bold uppercase tracking-wider text-[#226FA8] underline underline-offset-4 dark:text-[#FFD100]"
+                    className="mt-2 text-xs font-bold uppercase tracking-wider text-[#226FA8] underline underline-offset-4"
                   >
                     READ FULL UPDATE →
                   </button>
@@ -2303,7 +2478,15 @@ function LivePageContent() {
               )}
 
               {!setupHidden && (
-                <div className="-mx-4">
+                <div
+                  className={
+                    desktopMode
+                      ? `-mx-4 md:mx-0 md:col-start-9 md:col-span-4 ${
+                          latestUpdate ? "md:row-start-2" : "md:row-start-1"
+                        } md:border-x md:border-[#CBD5E1]`
+                      : "-mx-4"
+                  }
+                >
                   <SetupCard
                     isStandalone={effectiveStandalone}
                     canInstall={Boolean(installPrompt)}
@@ -2320,18 +2503,27 @@ function LivePageContent() {
                 </div>
               )}
 
-              <LiveScheduleTimeline
-                schedule={schedule}
-                eventTitle={eventTitle}
-                eventDateLabel={eventDateLabel}
-                serverOffsetMs={serverOffsetMs}
-                loading={!liveState && liveLoading}
-              />
+              <div
+                className={
+                  desktopMode
+                    ? "md:col-start-1 md:col-span-8 md:row-start-1 md:row-span-3 min-w-0"
+                    : "min-w-0"
+                }
+              >
+                <LiveScheduleTimeline
+                  schedule={schedule}
+                  eventTitle={eventTitle}
+                  eventDateLabel={eventDateLabel}
+                  serverOffsetMs={serverOffsetMs}
+                  loading={!liveState && liveLoading}
+                  desktopMode={desktopMode}
+                />
+              </div>
             </div>
           )}
 
           {activeTab === "updates" && (
-            <div key="tab-updates" className={tabAnimClass}>
+            <div key="tab-updates" className={`${tabAnimClass} ${desktopMode ? "md:max-w-3xl" : ""}`}>
               <UpdatesFeed
                 updates={updates}
                 loading={!liveState && liveLoading}
@@ -2339,13 +2531,14 @@ function LivePageContent() {
                 pushSubscribed={pushSubscribed}
                 pushBusy={pushBusy}
                 onTogglePush={toggleNotifications}
+                desktopMode={desktopMode}
               />
             </div>
           )}
 
           {activeTab === "guide" && (
             <div key="tab-guide" className={tabAnimClass}>
-              <GuideSection isIos={isIos} />
+              <GuideSection isIos={isIos} desktopMode={desktopMode} />
             </div>
           )}
 
@@ -2353,6 +2546,7 @@ function LivePageContent() {
             <LiveChatPanel
               active={activeTab === "help"}
               liveDayActive={tournamentMode === "LIVE_DAY" || isPreview}
+              desktopMode={desktopMode}
               onStaffMessage={(id) => {
                 setLatestStaffMsgId((prev) => Math.max(prev, id));
                 if (activeTab === "help") {
@@ -2366,10 +2560,12 @@ function LivePageContent() {
           </div>
         </main>
 
-        {/* Fixed 4-Tab Editorial Bottom Nav Bar */}
+        {/* Fixed 4-Tab Editorial Bottom Nav Bar (mobile & ?pwa=1 preview only) */}
         <nav
           aria-label="Live tournament navigation"
-          className="fixed bottom-0 inset-x-0 z-50 mx-auto w-full sm:max-w-[440px] border-t border-[#CBD5E1] bg-[#226FA8] pb-[env(safe-area-inset-bottom)] dark:border-white/15 dark:bg-[#0F2439] after:content-[''] after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-[120px] after:bg-[#226FA8] dark:after:bg-[#0F2439]"
+          className={`fixed bottom-0 inset-x-0 z-50 border-t border-[#CBD5E1] bg-[#226FA8] pb-[env(safe-area-inset-bottom)] after:content-[''] after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-[120px] after:bg-[#226FA8] ${
+            isPwaPreview ? "mx-auto w-full max-w-[440px]" : "w-full md:hidden"
+          }`}
         >
           <div className="grid h-[60px] grid-cols-4">
             {liveNavTabs.map((item) => {
