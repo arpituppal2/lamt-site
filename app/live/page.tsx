@@ -1809,7 +1809,7 @@ function LivePageContent() {
       <>
         <section
           className={`hero-stage relative flex flex-col items-start justify-start overflow-hidden bg-[var(--ucla-blue)] px-5 pt-8 pb-12 text-left text-white transition-colors duration-300 sm:px-8 md:px-16 ${
-            isPwaApp ? "" : "lg:min-h-[calc(100vh-56px)] lg:justify-start lg:py-0"
+            isPwaApp ? "" : "lg:min-h-[calc(100vh-56px)] lg:justify-center lg:py-0"
           }`}
         >
           <div className="parallax-slow pointer-events-none absolute hidden select-none right-[-4%] bottom-[-4%] w-[clamp(280px,46vw,440px)] opacity-50 sm:block lg:top-0 lg:right-0 lg:bottom-0 lg:left-0 lg:w-auto lg:opacity-100 lg:flex lg:items-center lg:justify-end lg:pr-[2%]">
@@ -1825,7 +1825,7 @@ function LivePageContent() {
 
           <div
             className={`hero-copy relative z-10 w-full ${
-              isPwaPreview ? "" : "max-w-5xl py-4 sm:py-6 lg:pt-16 lg:pb-0"
+              isPwaPreview ? "" : "max-w-5xl py-4 sm:py-6 lg:-translate-y-6"
             }`}
           >
             <div className="min-w-0 max-w-2xl">
