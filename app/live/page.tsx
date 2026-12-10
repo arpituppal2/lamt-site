@@ -1689,7 +1689,7 @@ function LivePageContent() {
       margin: 1,
       width: 320,
       errorCorrectionLevel: "M",
-      color: { dark: "#0F2439", light: "#00000000" },
+      color: { dark: "#FFD100", light: "#00000000" },
     })
       .then((dataUrl) => {
         if (active) setLiveQr(dataUrl);
