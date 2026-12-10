@@ -2,7 +2,6 @@ import { type ReactNode } from 'react';
 import type { Metadata, Viewport } from 'next';
 import NavbarClient from './components/NavbarClient';
 import FooterClient from './components/FooterClient';
-import DarkModeToggle from './components/DarkModeToggle';
 import InstallProvider from './components/InstallProvider';
 import KaTeXLoader from './components/KaTeXLoader';
 import AnimationEngine from './components/AnimationEngine';
@@ -53,20 +52,12 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" suppressHydrationWarning>
-      <head>
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `(function(){try{if(!window.location.pathname.startsWith('/live')&&localStorage.getItem('lamt-theme')==='dark')document.documentElement.classList.add('dark');}catch(e){}})();`,
-          }}
-        />
-      </head>
+    <html lang="en">
       <body className="flex min-h-dvh flex-col transition-colors duration-300">
         <KaTeXLoader />
         <AnimationEngine />
         <InstallProvider>
           <NavbarClient />
-          <DarkModeToggle />
           <main className="flex-1">{children}</main>
           <FooterClient />
         </InstallProvider>

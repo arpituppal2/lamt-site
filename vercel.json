@@ -38,6 +38,7 @@
     { "source": "/push/vapid-key", "destination": "https://lamt-site-production.up.railway.app/push/vapid-key" },
     { "source": "/push/subscribe", "destination": "https://lamt-site-production.up.railway.app/push/subscribe" },
     { "source": "/push/unsubscribe", "destination": "https://lamt-site-production.up.railway.app/push/unsubscribe" },
-    { "source": "/push/broadcast", "destination": "https://lamt-site-production.up.railway.app/push/broadcast" }
+    { "source": "/push/broadcast", "destination": "https://lamt-site-production.up.railway.app/push/broadcast" },
+    { "source": "/push/preview-admin", "destination": "https://lamt-site-production.up.railway.app/push/preview-admin" }
   ]
 }

@@ -126,24 +126,16 @@ export default function NavbarClient() {
           <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-3 px-4 py-2 min-[901px]:px-8">
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 text-xs sm:text-sm font-extrabold">
               <span className="uppercase tracking-wider">
-                {isTournament ? 'Tournament Day is live' : 'Pre-download the LAMT Live app for live schedules & campus maps'}
+                {isTournament
+                  ? 'Tournament Day is live'
+                  : 'Pre-download the LAMT Live app for live schedules & campus maps'}
               </span>
-              {isTournament ? (
-                <Link
-                  href="/live"
-                  className="inline-flex items-center bg-[var(--ucla-blue-deep)] px-3 py-1 text-xs font-extrabold uppercase tracking-wide text-white transition-opacity hover:opacity-90"
-                >
-                  Go to Live Site →
-                </Link>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => void triggerInstall()}
-                  className="inline-flex items-center bg-[var(--ucla-blue-deep)] px-3 py-1 text-xs font-extrabold uppercase tracking-wide text-white transition-opacity hover:opacity-90"
-                >
-                  Get LAMT Live →
-                </button>
-              )}
+              <Link
+                href="/live"
+                className="inline-flex items-center bg-[var(--ucla-blue-deep)] px-3 py-1 text-xs font-extrabold uppercase tracking-wide text-white transition-opacity hover:opacity-90"
+              >
+                {isTournament ? 'Go to Live Site →' : 'Get LAMT Live →'}
+              </Link>
             </div>
             <button
               type="button"

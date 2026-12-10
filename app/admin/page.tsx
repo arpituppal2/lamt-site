@@ -107,12 +107,15 @@ function LoginScreen({ onLogin }: { onLogin: (user: { id: number; name: string; 
 function AnnouncementsTab({
   updates,
   studentPushSubscribers,
+  isTournamentDay,
   onBroadcast,
+  onPreviewAdmin,
   onDelete,
   onEdit,
 }: {
   updates: Update[];
   studentPushSubscribers: number;
+  isTournamentDay: boolean;
   onBroadcast: (payload: {
     title?: string;
     body: string;
@@ -120,6 +123,11 @@ function AnnouncementsTab({
     audienceRole?: "all";
     sendPush: boolean;
   }) => Promise<void>;
+  onPreviewAdmin: (payload: {
+    title?: string;
+    body?: string;
+    severity?: "standard" | "schedule_change" | "urgent";
+  }) => Promise<{ pushStats: { targeted: number; sent: number; pruned: number } }>;
   onDelete: (id: number) => Promise<void>;
   onEdit: (id: number, patch: { title?: string; body?: string; notify?: boolean }) => Promise<void>;
 }) {
@@ -132,6 +140,7 @@ function AnnouncementsTab({
   const holdIntervalRef = useRef<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [previewPending, setPreviewPending] = useState(false);
   const [broadcastFeedback, setBroadcastFeedback] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editTitle, setEditTitle] = useState("");
@@ -140,7 +149,7 @@ function AnnouncementsTab({
   const [editPending, setEditPending] = useState(false);
 
   async function executeBroadcast() {
-    if (!body.trim()) return;
+    if (!isTournamentDay || !body.trim()) return;
     if (hasProfanity(title) || hasProfanity(body)) {
       setError("Profanity is not allowed.");
       return;
@@ -175,7 +184,7 @@ function AnnouncementsTab({
   }
 
   function startHoldBroadcast() {
-    if (!body.trim() || pending) return;
+    if (!isTournamentDay || !body.trim() || pending) return;
     if (!notifyOnPost) {
       void executeBroadcast();
       return;
@@ -264,14 +273,53 @@ function AnnouncementsTab({
   return (
     <div className="grid gap-5">
       <section className="border-t-2 border-[var(--color-border)] pt-5">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-xl font-extrabold text-[var(--color-text)]">Broadcast & Announcements</h2>
-          <span className="border border-[var(--color-border)] px-2 py-0.5 text-xs font-extrabold tabular-nums text-[var(--color-text-muted)]">
-            {studentPushSubscribers} student device{studentPushSubscribers === 1 ? "" : "s"} subscribed
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={previewPending}
+              onClick={async () => {
+                setError(null);
+                setBroadcastFeedback(null);
+                setPreviewPending(true);
+                try {
+                  const res = await onPreviewAdmin({
+                    title: title.trim() || undefined,
+                    body: body.trim() || undefined,
+                    severity,
+                  });
+                  setBroadcastFeedback(
+                    `Ops preview sent to ${res.pushStats.sent}/${res.pushStats.targeted} LAMT Ops device(s).`
+                  );
+                } catch (err) {
+                  setError(err instanceof ApiError ? err.message : "Could not send Ops preview.");
+                } finally {
+                  setPreviewPending(false);
+                }
+              }}
+              className="border border-[var(--ucla-blue)] bg-white px-3 py-1 text-xs font-extrabold uppercase tracking-wider text-[var(--ucla-blue)] transition-colors hover:bg-[var(--ucla-blue)] hover:text-white disabled:opacity-40"
+            >
+              {previewPending ? "Sending Preview..." : "Preview on LAMT Ops"}
+            </button>
+            <span className="border border-[var(--color-border)] px-2 py-0.5 text-xs font-extrabold tabular-nums text-[var(--color-text-muted)]">
+              {studentPushSubscribers} student device{studentPushSubscribers === 1 ? "" : "s"} subscribed
+            </span>
+          </div>
         </div>
 
-        <div className="mt-5 grid gap-4">
+        {!isTournamentDay && (
+          <p className="mt-3 border-l-4 border-[var(--color-border)] bg-[var(--color-surface-2)] px-3 py-2 text-xs font-bold text-[var(--color-text-muted)] dark:bg-[#000000]">
+            Broadcast &amp; Announcements are disabled outside Tournament Day. Switch to Tournament Day in Settings to post updates or send push alerts.
+          </p>
+        )}
+
+        <fieldset
+          disabled={!isTournamentDay}
+          className={`mt-5 grid gap-4 border-0 p-0 ${
+            !isTournamentDay ? "pointer-events-none select-none opacity-45 grayscale" : ""
+          }`}
+        >
           <div className="grid grid-cols-3 gap-2">
             {(
               [
@@ -418,7 +466,7 @@ function AnnouncementsTab({
               {pending ? "Posting..." : "Post Silent Update"}
             </button>
           )}
-        </div>
+        </fieldset>
       </section>
 
       <section className="border-t-2 border-[var(--color-border)] pt-5">
@@ -2254,6 +2302,7 @@ export default function AdminPage() {
   const [currentUser, setCurrentUser] = useState<{ id: number; name: string; role: string } | null>(null);
   const [queueCount, setQueueCount] = useState(0);
   const [telemetry, setTelemetry] = useState<AdminTelemetry | null>(null);
+  const [isTournamentDay, setIsTournamentDay] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   // Admin Ops PWA & Staff Web Push state
@@ -2405,14 +2454,18 @@ export default function AdminPage() {
 
   const reload = useCallback(async () => {
     try {
-      const [nextUpdates, nextSchedule, chats] = await Promise.all([
+      const [nextUpdates, nextSchedule, chats, liveState] = await Promise.all([
         api.getAnnouncements(),
         api.getSchedule(),
         api.getChats(),
+        api.getLiveState().catch(() => null),
       ]);
       setUpdates(nextUpdates);
       setSchedule(nextSchedule);
       setQueueCount(chats.waitingCount);
+      if (liveState?.siteConfig?.mode) {
+        setIsTournamentDay(liveState.siteConfig.mode === "LIVE_DAY");
+      }
 
       if (currentUser?.role === "admin") {
         const [subscriberData, nextTelemetry] = await Promise.all([
@@ -2569,10 +2622,12 @@ export default function AdminPage() {
           <AnnouncementsTab
             updates={updates}
             studentPushSubscribers={telemetry?.studentPushSubscribers ?? 0}
+            isTournamentDay={isTournamentDay}
             onBroadcast={async (payload) => {
               await api.broadcastPush(payload);
               await reload();
             }}
+            onPreviewAdmin={(payload) => api.previewAdminPush(payload)}
             onDelete={async (id) => {
               await api.deleteAnnouncement(id);
               await reload();

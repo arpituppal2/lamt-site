@@ -514,6 +514,37 @@ app.post('/push/broadcast', requireAdmin, csrfProtection, async (req, res) => {
   }
 });
 
+app.post('/push/preview-admin', requireAdmin, csrfProtection, async (req, res) => {
+  const { title, body, severity = 'standard' } = req.body || {};
+  const textBody = (typeof body === 'string' && body.trim()) || 'Preview notification from LAMT Admin.';
+  if (hasProfanity(textBody) || (typeof title === 'string' && hasProfanity(title))) {
+    return res.status(400).json({ error: 'profanity not allowed' });
+  }
+  const normalizedSeverity =
+    severity === 'urgent' || severity === 'schedule_change' ? severity : 'standard';
+  const prefix =
+    normalizedSeverity === 'urgent'
+      ? 'URGENT: '
+      : normalizedSeverity === 'schedule_change'
+        ? 'Schedule Update: '
+        : '';
+  const rawTitle = (typeof title === 'string' && title.trim()) || 'LAMT Live Update';
+  try {
+    const pushStats = await sendPushNotification({
+      title: `[PREVIEW] ${prefix}${rawTitle}`.slice(0, 120),
+      body: textBody.slice(0, 220),
+      url: '/admin?tab=announcements',
+      tag: 'lamt-ops-preview',
+      role: 'admin',
+      topic: 'tournament',
+    });
+    return res.json({ pushStats });
+  } catch (err) {
+    console.error('push preview-admin error', err.message);
+    return res.status(500).json({ error: 'internal error' });
+  }
+});
+
 app.post('/push/unsubscribe', csrfProtection, async (req, res) => {
   const { endpoint } = req.body || {};
   if (typeof endpoint !== 'string' || !endpoint.trim()) {

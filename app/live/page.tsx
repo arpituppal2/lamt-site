@@ -122,7 +122,7 @@ function sanitizeGeneralVenue(rawLocation: string): string {
 }
 
 function syncThemeColorMeta(isDark: boolean) {
-  const color = isDark ? "#0F2439" : "#226FA8";
+  const color = isDark ? "#0F2439" : "#2774AE";
   let metas = Array.from(document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]'));
   if (metas.length === 0) {
     const m = document.createElement("meta");
@@ -1695,8 +1695,8 @@ function LivePageContent() {
   const dynamicDateLabel = formatCompetitionDate(rawTargetTimestamp);
 
   const pwaHeaderChrome = (onLogoClick: () => void) => (
-    <header className="sticky top-0 z-50 w-full bg-[#226FA8]">
-      <div className={`mx-auto flex h-14 items-center justify-between px-4 ${isPwaPreview ? "" : "sm:max-w-[540px]"}`}>
+    <header className="sticky top-0 z-50 w-full bg-[#2774AE]">
+      <div className={`mx-auto flex h-14 items-center justify-between px-6 max-w-2xl ${isPwaPreview ? "" : "sm:max-w-[540px]"}`}>
         <button
           type="button"
           onClick={onLogoClick}
@@ -1779,82 +1779,135 @@ function LivePageContent() {
         : "Check back when tournament dates are announced for live schedules, campus maps, and real-time tournament updates.");
 
     const offseasonStage = (
-      <section
-        className={`relative flex flex-1 flex-col items-start justify-center overflow-hidden bg-[var(--ucla-blue)] text-left text-white ${
-          isPwaApp
-            ? "px-5 py-10"
-            : "min-h-[calc(100svh-5rem)] min-[901px]:min-h-[calc(100svh-7.875rem)] px-5 py-12 sm:px-8 md:px-16"
-        }`}
-      >
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-end pr-[2%] select-none">
-          <Image
-            src="/LAMTBear.png"
-            alt=""
-            width={700}
-            height={700}
-            priority
-            className={
-              isPwaPreview
-                ? "h-auto w-[280px] max-w-[85%] object-contain opacity-[0.18]"
-                : "h-auto w-[clamp(300px,48vw,780px)] max-w-[90vw] max-h-full object-contain opacity-[0.18]"
-            }
-          />
-        </div>
-
-        <div className={`relative z-10 w-full ${isPwaPreview ? "" : "mx-auto max-w-[1600px]"}`}>
-          <div className="max-w-2xl">
-            <h1
-              className={`font-bold leading-tight tracking-tight text-white ${
-                isPwaPreview ? "text-[28px]" : "text-3xl sm:text-5xl"
-              }`}
-            >
-              {heroHeadline}
-            </h1>
-            <div className={`mt-4 mb-5 h-[4px] bg-[#FFD100] ${isPwaPreview ? "w-10" : "w-12"}`} />
-
-            {countdown && !countdown.passed && (
-              <div className="mb-4">
-                <p className="text-xs sm:text-sm font-bold uppercase tracking-wider text-white/85">
-                  {dynamicEventName} starts in
-                </p>
-                <p
-                  className={`mt-1.5 font-bold tabular-nums text-[#FFD100] ${
-                    isPwaPreview ? "text-xl" : "text-2xl sm:text-3xl"
-                  }`}
-                >
-                  {countdown.days}d · {String(countdown.hours).padStart(2, "0")}h ·{" "}
-                  {String(countdown.minutes).padStart(2, "0")}m ·{" "}
-                  {String(countdown.seconds).padStart(2, "0")}s
-                </p>
-              </div>
-            )}
-
-            <p
-              className={`leading-relaxed text-white/90 ${
-                isPwaPreview ? "text-sm" : "text-base sm:text-lg"
-              }`}
-            >
-              {heroSubtitle}
-            </p>
-
-            {openRegs.length > 0 && (
-              <div className="mt-6 flex flex-wrap gap-3">
-                {openRegs.map((comp) => (
-                  <a
-                    key={comp.id}
-                    href={comp.registerUrl}
-                    target={comp.registerUrl.startsWith("/") ? undefined : "_blank"}
-                    rel={comp.registerUrl.startsWith("/") ? undefined : "noreferrer"}
-                    className="bg-[#FFD100] px-5 py-3 text-sm font-extrabold text-[#0F2439]"
-                  >
-                    {comp.name ? `Register for ${comp.name}` : "Register"}
-                  </a>
-                ))}
-              </div>
-            )}
+      <>
+        <section
+          className={`relative flex flex-col items-start justify-start overflow-hidden bg-[var(--ucla-blue)] px-6 pt-10 pb-12 text-left text-white md:flex-1 md:justify-center md:px-16 md:py-12 ${
+            isPwaApp ? "" : "md:min-h-[calc(100vh-56px)]"
+          }`}
+        >
+          <div className="pointer-events-none absolute bottom-[-2%] right-[-6%] w-[70vw] max-w-[300px] select-none opacity-20 md:inset-0 md:flex md:w-auto md:max-w-none md:items-center md:justify-end md:pr-[2%] md:opacity-100">
+            <Image
+              src="/LAMTBear.png"
+              alt=""
+              width={700}
+              height={700}
+              priority
+              className="h-auto w-full object-contain md:max-h-full md:w-[clamp(300px,48vw,780px)] md:max-w-[90vw] md:opacity-[0.18]"
+            />
           </div>
-        </div>
-      </section>
+
+          <div className={`relative z-10 w-full ${isPwaPreview ? "" : "mx-auto max-w-2xl"}`}>
+            <div className="max-w-2xl">
+              <h1
+                className={`hero-animate-words hero-run font-bold leading-tight tracking-tight text-white ${
+                  isPwaPreview ? "text-[28px]" : "text-3xl sm:text-5xl"
+                }`}
+              >
+                <span className="word">{heroHeadline}</span>
+              </h1>
+              <div className={`program-rule rule-run mt-4 mb-5 h-[4px] bg-[#FFD100] ${isPwaPreview ? "w-10" : "w-12"}`} />
+
+              {countdown && !countdown.passed && (
+                <div className="mb-4">
+                  <p className="text-xs sm:text-sm font-bold uppercase tracking-wider text-white/85">
+                    {dynamicEventName} starts in
+                  </p>
+                  <p
+                    className={`mt-1.5 font-bold tabular-nums text-[#FFD100] ${
+                      isPwaPreview ? "text-xl" : "text-2xl sm:text-3xl"
+                    }`}
+                  >
+                    {countdown.days}d · {String(countdown.hours).padStart(2, "0")}h ·{" "}
+                    {String(countdown.minutes).padStart(2, "0")}m ·{" "}
+                    {String(countdown.seconds).padStart(2, "0")}s
+                  </p>
+                </div>
+              )}
+
+              <p
+                className={`leading-relaxed text-white/90 ${
+                  isPwaPreview ? "text-sm" : "text-base sm:text-lg"
+                }`}
+              >
+                {heroSubtitle}
+              </p>
+
+              {openRegs.length > 0 && (
+                <div className="mt-6 flex flex-wrap gap-3">
+                  {openRegs.map((comp) => (
+                    <a
+                      key={comp.id}
+                      href={comp.registerUrl}
+                      target={comp.registerUrl.startsWith("/") ? undefined : "_blank"}
+                      rel={comp.registerUrl.startsWith("/") ? undefined : "noreferrer"}
+                      className="w-full sm:w-auto text-center bg-[#FFD100] px-5 py-3 text-sm font-extrabold text-[#0F2439] transition-all duration-150 hover:bg-[#FFB81C] active:scale-[0.98]"
+                    >
+                      {comp.name ? `Register for ${comp.name}` : "Register"}
+                    </a>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </section>
+
+        <section className="border-t-2 border-[#FFD100] bg-[#EEF3F8] px-6 py-8 text-[#0F2439] md:hidden">
+          <div className="mx-auto max-w-2xl">
+            <h2 className="text-xs font-extrabold uppercase tracking-[0.14em] text-[#226FA8]">
+              Tournament Snapshot
+            </h2>
+            <dl className="mt-3 divide-y divide-[#CBD5E1] border-y border-[#CBD5E1]">
+              <div className="py-3">
+                <dt className="text-[11px] font-extrabold uppercase tracking-wider text-[#64748B]">
+                  Date &amp; Check-In
+                </dt>
+                <dd className="mt-0.5 text-sm font-bold text-[#0F2439]">
+                  Saturday, Feb 27, 2027 · 8:00 AM PST
+                </dd>
+              </div>
+              <div className="py-3">
+                <dt className="text-[11px] font-extrabold uppercase tracking-wider text-[#64748B]">
+                  Location
+                </dt>
+                <dd className="mt-0.5 text-sm font-bold text-[#0F2439]">
+                  UCLA · Dickson Court North &amp; Dodd Hall
+                </dd>
+              </div>
+              <div className="py-3">
+                <dt className="text-[11px] font-extrabold uppercase tracking-wider text-[#64748B]">
+                  Roster &amp; Waiver Lock
+                </dt>
+                <dd className="mt-0.5 text-sm font-bold text-[#0F2439]">
+                  Saturday, Feb 20, 2027
+                </dd>
+              </div>
+            </dl>
+
+            <div className="mt-5 grid gap-2.5 sm:grid-cols-2">
+              <a
+                href="https://drive.google.com/file/d/1lb2FEwj2jX_bonqElGbYXsoDJIMs8M6g/view?usp=sharing"
+                target="_blank"
+                rel="noreferrer"
+                className="block border border-[#0F2439] bg-white px-4 py-2.5 text-center text-xs font-extrabold uppercase tracking-wider text-[#0F2439] transition-all duration-150 hover:bg-[#0F2439] hover:text-white active:scale-[0.98]"
+              >
+                ContestDojo Registration Guide →
+              </a>
+              <Link
+                href="/"
+                className="block border border-[#0F2439] bg-white px-4 py-2.5 text-center text-xs font-extrabold uppercase tracking-wider text-[#0F2439] transition-all duration-150 hover:bg-[#0F2439] hover:text-white active:scale-[0.98]"
+              >
+                Main Website (lamt.net) →
+              </Link>
+              <a
+                href="mailto:info@lamt.net"
+                className="block border border-[#0F2439] bg-white px-4 py-2.5 text-center text-xs font-extrabold uppercase tracking-wider text-[#0F2439] transition-all duration-150 hover:bg-[#0F2439] hover:text-white active:scale-[0.98] sm:col-span-2"
+              >
+                Email Us (info@lamt.net) →
+              </a>
+            </div>
+          </div>
+        </section>
+      </>
     );
 
     if (isPwaApp) {
@@ -2144,7 +2197,7 @@ function LivePageContent() {
         {isPwaApp && (
           <nav
             aria-label="Live tournament navigation"
-            className={`fixed bottom-0 inset-x-0 z-50 border-t border-[#CBD5E1] bg-[#226FA8] after:content-[''] after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-[120px] after:bg-[#226FA8] ${
+            className={`fixed bottom-0 inset-x-0 z-50 border-t border-[#CBD5E1] bg-[#2774AE] after:content-[''] after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-[120px] after:bg-[#2774AE] ${
               isPwaPreview ? "mx-auto w-full max-w-[440px]" : "w-full"
             }`}
           >
@@ -2159,7 +2212,7 @@ function LivePageContent() {
                     aria-current={selected ? "page" : undefined}
                     className={`relative flex h-[calc(60px+env(safe-area-inset-bottom))] flex-col items-center justify-end gap-1 pt-2 pb-[calc(8px+env(safe-area-inset-bottom))] text-[11px] uppercase tracking-[0.06em] transition-colors ${
                       selected
-                        ? "bg-[#FFFFFF] font-bold text-[#226FA8] after:content-[''] after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-[120px] after:bg-[#FFFFFF]"
+                        ? "bg-[#FFFFFF] font-bold text-[#2774AE] after:content-[''] after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-[120px] after:bg-[#FFFFFF]"
                         : "font-medium text-white/[0.75] hover:text-white"
                     }`}
                   >

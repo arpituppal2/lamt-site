@@ -4,7 +4,6 @@ import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { api } from '../lib/api';
-import { useInstallPlatform } from '../lib/pwa';
 import {
   formatCompetitionDate,
   getOpenRegistrations,
@@ -48,7 +47,6 @@ export default function HomeClient() {
   const [serverOffsetMs, setServerOffsetMs] = useState(0);
   // null until client mount so static export does not bake build-time clock.
   const [now, setNow] = useState<number | null>(null);
-  const { showAppPrompt, triggerInstall } = useInstallPlatform();
 
   useEffect(() => {
     let mounted = true;
@@ -101,18 +99,8 @@ export default function HomeClient() {
     'inline-flex w-full sm:w-auto items-center justify-center min-h-[3.25rem] border-2 border-white/75 px-6 py-3.5 text-base font-extrabold text-white transition-colors hover:border-[var(--ucla-gold)] hover:bg-[var(--ucla-gold)] hover:text-[var(--ucla-blue-deep)]';
   const goldButtonClass = 'btn-gold w-full sm:w-auto text-center';
 
-  const renderAppPromptCta = (variant: 'gold' | 'outline') => {
-    if (!showAppPrompt) return null;
-    const cls = variant === 'gold' ? goldButtonClass : outlineButtonClass;
-    return (
-      <button type="button" onClick={() => void triggerInstall()} className={cls}>
-        Get LAMT Live App
-      </button>
-    );
-  };
-
   return (
-    <section className="hero-stage relative flex min-h-[clamp(540px,76vh,760px)] lg:min-h-screen flex-col items-start justify-center overflow-hidden bg-[var(--ucla-blue)] dark:bg-[#000000] px-5 py-12 text-left transition-colors duration-300 sm:px-8 md:px-16">
+    <section className="hero-stage relative flex flex-col items-start justify-start overflow-hidden bg-[var(--ucla-blue)] px-5 pt-8 pb-12 text-left transition-colors duration-300 sm:px-8 md:px-16 lg:min-h-screen lg:flex lg:items-center lg:justify-center lg:py-0">
       <div
         aria-hidden
         className="hero-grid-lines pointer-events-none absolute inset-0 opacity-[0.07]"
@@ -121,7 +109,7 @@ export default function HomeClient() {
           backgroundSize: '40px 40px',
         }}
       />
-      <div className="parallax-slow pointer-events-none absolute select-none right-[-4%] bottom-[-4%] w-[clamp(280px,46vw,440px)] opacity-50 lg:top-0 lg:right-0 lg:bottom-0 lg:left-0 lg:w-auto lg:opacity-100 lg:flex lg:items-center lg:justify-end lg:pr-[2%]">
+      <div className="parallax-slow pointer-events-none absolute hidden select-none right-[-4%] bottom-[-4%] w-[clamp(280px,46vw,440px)] opacity-50 sm:block lg:top-0 lg:right-0 lg:bottom-0 lg:left-0 lg:w-auto lg:opacity-100 lg:flex lg:items-center lg:justify-end lg:pr-[2%]">
         <Image
           src="/LAMTBear.png"
           alt=""
@@ -262,7 +250,6 @@ export default function HomeClient() {
               >
                 {singleOpenComp.name ? `Register for ${singleOpenComp.name}` : 'Register'}
               </a>
-              {renderAppPromptCta('outline')}
               <a href="#email-signup" className={outlineButtonClass}>
                 Sign up for emails
               </a>
@@ -271,8 +258,7 @@ export default function HomeClient() {
 
           {siteMode === 'countdown' && !singleOpenComp && (
             <>
-              {renderAppPromptCta('gold')}
-              <a href="#email-signup" className={outlineButtonClass}>
+              <a href="#email-signup" className={goldButtonClass}>
                 Sign up for emails
               </a>
             </>
@@ -283,7 +269,6 @@ export default function HomeClient() {
               <a href="#email-signup" className={goldButtonClass}>
                 Sign up for emails
               </a>
-              {renderAppPromptCta('outline')}
             </>
           )}
         </div>

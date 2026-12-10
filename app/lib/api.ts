@@ -272,6 +272,16 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
+  previewAdminPush: (payload: {
+    title?: string;
+    body?: string;
+    severity?: "standard" | "schedule_change" | "urgent";
+  }) =>
+    apiFetch<{ pushStats: { targeted: number; sent: number; pruned: number } }>("/push/preview-admin", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
   submitArrivalPlan: (payload: {
     role: "competitor" | "coach" | "parent";
     arrivalMethod: string;
