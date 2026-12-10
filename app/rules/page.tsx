@@ -500,7 +500,7 @@ export default function RulesPage() {
           </ol>
           <p className="mt-6 border-t border-[var(--color-divider)] pt-4 text-sm text-[var(--color-text-secondary)]">
             For tournament-day schedule updates, room assignments, and live help desk access, install the{' '}
-            <Link className="subtle-link" href="/app">
+            <Link className="subtle-link" href="/live">
               LAMT Live App
             </Link>
             .

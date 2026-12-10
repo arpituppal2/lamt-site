@@ -15,7 +15,6 @@ const BASE_LINKS: NavLink[] = [
   { href: '/rules', label: 'RULES', external: false },
   { href: '/faq', label: 'FAQ', external: false },
   { href: '/sponsorships', label: 'SPONSORS', external: false },
-  { href: '/app', label: 'APP', external: false },
 ];
 
 const BANNER_DISMISS_KEY = 'lamt-live-banner-dismissed';
@@ -101,7 +100,7 @@ export default function NavbarClient() {
   const isCountdown = siteMode === 'countdown';
   const showBanner =
     !bannerDismissed &&
-    ((isTournament && pathname !== '/live') || (isCountdown && pathname !== '/app' && pathname !== '/live'));
+    ((isTournament && pathname !== '/live') || (isCountdown && pathname !== '/live'));
   const openRegs = siteMode === 'offseason' ? [] : getOpenRegistrations(competitions);
 
   const navLinks: NavLink[] = isTournament
@@ -126,7 +125,7 @@ export default function NavbarClient() {
                 {isTournament ? 'Tournament Day is live' : 'Pre-download the LAMT Live app for live schedules & campus maps'}
               </span>
               <Link
-                href={isTournament ? '/live' : '/app'}
+                href="/live"
                 className="inline-flex items-center bg-[var(--ucla-blue-deep)] px-3 py-1 text-xs font-extrabold uppercase tracking-wide text-white transition-opacity hover:opacity-90"
               >
                 {isTournament ? 'Go to Live Site →' : 'Get LAMT Live →'}

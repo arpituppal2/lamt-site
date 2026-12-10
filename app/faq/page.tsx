@@ -162,7 +162,7 @@ const faqs: { q: string; a: ReactNode }[] = [
       <p>
         All official announcements, schedules, and room assignments are sent via email to registered
         coaches and chaperones and published on the{' '}
-        <Link className="subtle-link" href="/app">
+        <Link className="subtle-link" href="/live">
           LAMT Live App
         </Link>
         . You may also join our optional community Discord server for live Q&amp;A with tournament

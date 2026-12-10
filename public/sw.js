@@ -1,7 +1,6 @@
-const CACHE_NAME = 'lamt-live-v4';
+const CACHE_NAME = 'lamt-live-v5';
 const APP_SHELL = [
   '/live',
-  '/app',
   '/LAMTBear.png',
   '/LAMTBear-dark.png',
   '/icon-192.png',

@@ -219,7 +219,7 @@ export default function HomeClient() {
                 {singleOpenComp.name ? `Register for ${singleOpenComp.name}` : 'Register'}
               </a>
               <Link
-                href="/app"
+                href="/live"
                 className="inline-flex w-full sm:w-auto items-center justify-center min-h-[3.25rem] border-2 border-white/75 px-6 py-3.5 text-base font-extrabold text-white transition-colors hover:border-[var(--ucla-gold)] hover:bg-[var(--ucla-gold)] hover:text-[var(--ucla-blue-deep)]"
               >
                 LAMT Live App
@@ -235,7 +235,7 @@ export default function HomeClient() {
 
           {siteMode === 'countdown' && !singleOpenComp && (
             <>
-              <Link href="/app" className="btn-gold w-full sm:w-auto text-center">
+              <Link href="/live" className="btn-gold w-full sm:w-auto text-center">
                 Get LAMT Live App
               </Link>
               <a
@@ -253,7 +253,7 @@ export default function HomeClient() {
                 Sign up for emails
               </a>
               <Link
-                href="/app"
+                href="/live"
                 className="inline-flex w-full sm:w-auto items-center justify-center min-h-[3.25rem] border-2 border-white/75 px-6 py-3.5 text-base font-extrabold text-white transition-colors hover:border-[var(--ucla-gold)] hover:bg-[var(--ucla-gold)] hover:text-[var(--ucla-blue-deep)]"
               >
                 LAMT Live App
