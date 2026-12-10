@@ -332,6 +332,7 @@ export const api = {
           targetTimestamp: settings.tournament_date || "",
           offseasonSubtitle: "",
           showArrivalPrompt: false,
+          reminderDays: [30, 14, 7, 2],
         },
         settings,
         schedule: (schedRes.schedule || []).map(serverScheduleToSchedule),
@@ -340,7 +341,7 @@ export const api = {
     }
   },
 
-  updateSiteConfig: (patch: Partial<SiteConfig> & { mode?: TournamentMode }) =>
+  updateSiteConfig: (patch: Partial<SiteConfig> & { mode?: TournamentMode; reminderDays?: number[] }) =>
     apiFetch<{ siteConfig: SiteConfig; siteMode: string }>("/site-config", {
       method: "PATCH",
       body: JSON.stringify(patch),

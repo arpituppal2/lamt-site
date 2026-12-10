@@ -1166,10 +1166,22 @@ app.post('/chat/:id/close', requireStaff, csrfProtection, async (req, res) => {
 
 // ---------- Settings, Site Config & Unified Live State ----------
 
+function normalizeReminderDays(input) {
+  const raw = Array.isArray(input)
+    ? input
+    : typeof input === 'string'
+      ? input.split(',')
+      : [30, 14, 7, 2];
+  const nums = raw
+    .map((v) => Math.floor(Number(v)))
+    .filter((n) => Number.isFinite(n) && n >= 1 && n <= 365);
+  return Array.from(new Set(nums)).sort((a, b) => b - a);
+}
+
 async function buildLiveStatePayload() {
   const [settingsRes, configRes, schedRes, annRes] = await Promise.all([
     pool.query('SELECT key, value FROM settings'),
-    pool.query('SELECT mode, event_name, target_timestamp, offseason_subtitle, show_arrival_prompt FROM site_config WHERE id = 1'),
+    pool.query('SELECT mode, event_name, target_timestamp, offseason_subtitle, show_arrival_prompt, reminder_days FROM site_config WHERE id = 1'),
     pool.query('SELECT id, time, "end", event, location, original_time, original_end, adjustment_reason, position FROM schedule_items ORDER BY position, id'),
     pool.query('SELECT id, title, body, priority, created_at FROM announcements ORDER BY created_at DESC, id DESC'),
   ]);
@@ -1181,6 +1193,7 @@ async function buildLiveStatePayload() {
     target_timestamp: settings.tournament_date || '',
     offseason_subtitle: '',
     show_arrival_prompt: false,
+    reminder_days: [30, 14, 7, 2],
   };
   return {
     serverTime: new Date().toISOString(),
@@ -1190,6 +1203,7 @@ async function buildLiveStatePayload() {
       targetTimestamp: row.target_timestamp,
       offseasonSubtitle: row.offseason_subtitle,
       showArrivalPrompt: Boolean(row.show_arrival_prompt),
+      reminderDays: Array.isArray(row.reminder_days) ? row.reminder_days : [30, 14, 7, 2],
     },
     settings,
     schedule: schedRes.rows,
@@ -1375,26 +1389,51 @@ app.patch('/site-config', requireAdmin, csrfProtection, async (req, res) => {
     return res.status(400).json({ error: 'invalid mode' });
   }
   try {
-    const existingRes = await pool.query('SELECT mode, event_name, target_timestamp, offseason_subtitle, show_arrival_prompt FROM site_config WHERE id = 1');
+    const existingRes = await pool.query('SELECT mode, event_name, target_timestamp, offseason_subtitle, show_arrival_prompt, reminder_days, reminders_sent_days FROM site_config WHERE id = 1');
     const cur = existingRes.rows[0] || {
       mode: 'OFFSEASON',
       event_name: 'LAMT Gold 2027',
       target_timestamp: '',
       offseason_subtitle: '',
       show_arrival_prompt: false,
+      reminder_days: [30, 14, 7, 2],
+      reminders_sent_days: [],
     };
+    const nextTimestamp = targetTimestamp !== undefined ? String(targetTimestamp) : cur.target_timestamp;
+    const nextReminderDays =
+      req.body?.reminderDays !== undefined
+        ? normalizeReminderDays(req.body.reminderDays)
+        : Array.isArray(cur.reminder_days)
+          ? cur.reminder_days
+          : [30, 14, 7, 2];
+    const nextSentDays =
+      nextTimestamp !== cur.target_timestamp
+        ? []
+        : Array.isArray(cur.reminders_sent_days)
+          ? cur.reminders_sent_days
+          : [];
     const next = {
       mode: mode !== undefined ? String(mode) : cur.mode,
       event_name: eventName !== undefined ? String(eventName) : cur.event_name,
-      target_timestamp: targetTimestamp !== undefined ? String(targetTimestamp) : cur.target_timestamp,
+      target_timestamp: nextTimestamp,
       offseason_subtitle: offseasonSubtitle !== undefined ? String(offseasonSubtitle) : cur.offseason_subtitle,
       show_arrival_prompt: showArrivalPrompt !== undefined ? Boolean(showArrivalPrompt) : Boolean(cur.show_arrival_prompt),
+      reminder_days: nextReminderDays,
+      reminders_sent_days: nextSentDays,
     };
     await pool.query(
-      `INSERT INTO site_config (id, mode, event_name, target_timestamp, offseason_subtitle, show_arrival_prompt)
-       VALUES (1, $1, $2, $3, $4, $5)
-       ON CONFLICT (id) DO UPDATE SET mode = $1, event_name = $2, target_timestamp = $3, offseason_subtitle = $4, show_arrival_prompt = $5`,
-      [next.mode, next.event_name, next.target_timestamp, next.offseason_subtitle, next.show_arrival_prompt],
+      `INSERT INTO site_config (id, mode, event_name, target_timestamp, offseason_subtitle, show_arrival_prompt, reminder_days, reminders_sent_days)
+       VALUES (1, $1, $2, $3, $4, $5, $6, $7)
+       ON CONFLICT (id) DO UPDATE SET mode = $1, event_name = $2, target_timestamp = $3, offseason_subtitle = $4, show_arrival_prompt = $5, reminder_days = $6, reminders_sent_days = $7`,
+      [
+        next.mode,
+        next.event_name,
+        next.target_timestamp,
+        next.offseason_subtitle,
+        next.show_arrival_prompt,
+        next.reminder_days,
+        next.reminders_sent_days,
+      ],
     );
     const mappedSiteMode = mapEnumToSiteMode(next.mode);
     await pool.query(
@@ -1410,6 +1449,7 @@ app.patch('/site-config', requireAdmin, csrfProtection, async (req, res) => {
         targetTimestamp: next.target_timestamp,
         offseasonSubtitle: next.offseason_subtitle,
         showArrivalPrompt: next.show_arrival_prompt,
+        reminderDays: next.reminder_days,
       },
       siteMode: mappedSiteMode,
     });
@@ -1775,6 +1815,46 @@ waitForDatabase()
         ws.close(4001, 'invalid request');
       }
     });
+
+    async function checkAndSendCountdownReminders() {
+      try {
+        await pool.query(`ALTER TABLE site_config ADD COLUMN IF NOT EXISTS reminder_days INTEGER[] NOT NULL DEFAULT '{30,14,7,2}'`).catch(() => {});
+        await pool.query(`ALTER TABLE site_config ADD COLUMN IF NOT EXISTS reminders_sent_days INTEGER[] NOT NULL DEFAULT '{}'`).catch(() => {});
+        const res = await pool.query(
+          'SELECT event_name, target_timestamp, reminder_days, reminders_sent_days FROM site_config WHERE id = 1',
+        );
+        const cfg = res.rows[0];
+        if (!cfg || !cfg.target_timestamp) return;
+        const targetMs = Date.parse(cfg.target_timestamp);
+        if (!Number.isFinite(targetMs)) return;
+        const daysUntil = Math.ceil((targetMs - Date.now()) / 86_400_000);
+        if (daysUntil < 0) return;
+
+        const reminderDays = Array.isArray(cfg.reminder_days) ? cfg.reminder_days : [30, 14, 7, 2];
+        const sentDays = Array.isArray(cfg.reminders_sent_days) ? cfg.reminders_sent_days : [];
+        const dueDays = reminderDays.filter((d) => daysUntil <= d && !sentDays.includes(d));
+        if (dueDays.length === 0) return;
+
+        const eventName = cfg.event_name || 'LAMT Gold 2027';
+        for (const day of dueDays) {
+          await sendPushNotification({
+            title: `${eventName} in ${day} ${day === 1 ? 'day' : 'days'}`,
+            body: `Get ready for ${eventName}! Open LAMT Live for schedules, campus guide, and updates.`,
+            url: '/live',
+            tag: `lamt-reminder-${day}d`,
+            role: 'student',
+            topic: 'tournament',
+          });
+          sentDays.push(day);
+        }
+        await pool.query('UPDATE site_config SET reminders_sent_days = $1 WHERE id = 1', [sentDays]);
+      } catch (err) {
+        console.error('countdown reminder check error', err.message);
+      }
+    }
+
+    setTimeout(() => void checkAndSendCountdownReminders(), 10_000);
+    setInterval(() => void checkAndSendCountdownReminders(), 15 * 60 * 1000);
 
   })
   .catch((err) => console.error('Startup error', err));

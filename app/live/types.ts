@@ -10,6 +10,7 @@ export interface SiteConfig {
   targetTimestamp: string;
   offseasonSubtitle: string;
   showArrivalPrompt?: boolean;
+  reminderDays?: number[];
 }
 
 export interface ScheduleItem {

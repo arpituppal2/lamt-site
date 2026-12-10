@@ -100,7 +100,7 @@ export default function HomeClient() {
   const goldButtonClass = 'btn-gold w-full sm:w-auto text-center';
 
   return (
-    <section className="hero-stage relative flex flex-col items-start justify-start overflow-hidden bg-[var(--ucla-blue)] px-5 pt-8 pb-12 text-left transition-colors duration-300 sm:px-8 md:px-16 lg:min-h-screen lg:flex lg:items-center lg:justify-center lg:py-0">
+    <section className="hero-stage relative flex flex-col items-start justify-start overflow-hidden bg-[var(--ucla-blue)] px-5 pt-8 pb-12 text-left transition-colors duration-300 sm:px-8 md:px-16 lg:min-h-screen lg:justify-center lg:py-0">
       <div
         aria-hidden
         className="hero-grid-lines pointer-events-none absolute inset-0 opacity-[0.07]"

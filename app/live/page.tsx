@@ -1371,6 +1371,7 @@ function LivePageContent() {
   // Web Push state
   const [pushSupported, setPushSupported] = useState(false);
   const [pushSubscribed, setPushSubscribed] = useState(false);
+  const [notifBannerDismissed, setNotifBannerDismissed] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
   const [pushNotice, setPushNotice] = useState<string | null>(null);
 
@@ -1778,6 +1779,46 @@ function LivePageContent() {
         ? `Come back on ${dynamicDateLabel} for live schedules, campus maps, and real-time tournament updates.`
         : "Check back when tournament dates are announced for live schedules, campus maps, and real-time tournament updates.");
 
+    const reminderDaysList: number[] =
+      Array.isArray((siteConfig as { reminderDays?: number[] } | undefined)?.reminderDays) &&
+      (siteConfig as { reminderDays?: number[] }).reminderDays!.length > 0
+        ? (siteConfig as { reminderDays?: number[] }).reminderDays!
+        : [30, 14, 7, 2];
+
+    const notificationBanner =
+      pushSupported && !pushSubscribed && !notifBannerDismissed ? (
+        <div className="border-b border-[#CBD5E1] border-l-4 border-l-[#FFD100] bg-[#FFFFFF] px-4 py-2.5 text-[#0F2439]">
+          <div className="mx-auto flex max-w-2xl items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-xs font-extrabold text-[#0F2439]">
+                Enable Tournament Notifications
+              </p>
+              <p className="text-[11px] text-[#475569]">
+                Automatic alerts {reminderDaysList.join(", ")} days out plus live schedule updates.
+              </p>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                disabled={pushBusy}
+                onClick={() => void toggleNotifications()}
+                className="bg-[#FFD100] px-3 py-1.5 text-xs font-extrabold text-[#0F2439] transition-colors hover:bg-[#FFB81C] disabled:opacity-50"
+              >
+                {pushBusy ? "..." : "Enable Alerts"}
+              </button>
+              <button
+                type="button"
+                aria-label="Dismiss notification banner"
+                onClick={() => setNotifBannerDismissed(true)}
+                className="px-1.5 py-1 text-sm font-bold text-[#64748B] hover:text-[#0F2439]"
+              >
+                ×
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null;
+
     const offseasonStage = (
       <>
         <section
@@ -1875,6 +1916,35 @@ function LivePageContent() {
               </div>
             </dl>
 
+            {liveState && liveState.schedule.length > 0 && (
+              <div className="mt-6">
+                <div className="flex items-baseline justify-between gap-2">
+                  <h3 className="text-xs font-extrabold uppercase tracking-[0.14em] text-[#2774AE]">
+                    Tentative Schedule
+                  </h3>
+                  <span className="text-[11px] font-bold text-[#64748B]">
+                    Subject to change
+                  </span>
+                </div>
+                <div className="mt-2 divide-y divide-[#CBD5E1] border-y border-[#CBD5E1]">
+                  {liveState.schedule.map((block) => (
+                    <div key={block.id} className="grid grid-cols-[92px_1fr] gap-3 py-2.5 text-sm">
+                      <span className="font-bold tabular-nums text-[#0F2439]">
+                        {block.time}
+                        {block.end ? `–${block.end}` : ""}
+                      </span>
+                      <div>
+                        <p className="font-bold text-[#0F2439]">{block.event}</p>
+                        {block.location && (
+                          <p className="text-xs text-[#64748B]">{block.location}</p>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             <div className="mt-5 grid gap-2.5 sm:grid-cols-2">
               <a
                 href="https://drive.google.com/file/d/1lb2FEwj2jX_bonqElGbYXsoDJIMs8M6g/view?usp=sharing"
@@ -1927,6 +1997,7 @@ function LivePageContent() {
           >
             {pwaHeaderChrome(() => {})}
             {persistentInstallStrip}
+            {notificationBanner}
             {offseasonStage}
           </div>
         </div>
@@ -1936,6 +2007,7 @@ function LivePageContent() {
     return (
       <div className="live-pwa-root w-full bg-[var(--ucla-blue)]">
         {persistentInstallStrip}
+        {notificationBanner}
         {offseasonStage}
       </div>
     );

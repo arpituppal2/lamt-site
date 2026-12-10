@@ -1315,6 +1315,7 @@ function SettingsTab({
   const [eventName, setEventName] = useState("LAMT");
   const [targetTimestamp, setTargetTimestamp] = useState("");
   const [offseasonSubtitle, setOffseasonSubtitle] = useState("");
+  const [reminderDaysText, setReminderDaysText] = useState("30, 14, 7, 2");
   const [showArrivalPrompt, setShowArrivalPrompt] = useState(false);
   const [pendingMode, setPendingMode] = useState<TournamentMode | null>(null);
   const [competitions, setCompetitions] = useState<Competition[]>([]);
@@ -1335,6 +1336,10 @@ function SettingsTab({
           setTargetTimestamp(live.siteConfig.targetTimestamp || "");
           setOffseasonSubtitle(live.siteConfig.offseasonSubtitle || "");
           setShowArrivalPrompt(Boolean(live.siteConfig.showArrivalPrompt));
+          const days = (live.siteConfig as { reminderDays?: number[] }).reminderDays;
+          if (Array.isArray(days) && days.length > 0) {
+            setReminderDaysText(days.join(", "));
+          }
         }
         setCompetitions(
           parsed.competitions.map((comp) => ({
@@ -1442,6 +1447,10 @@ function SettingsTab({
           targetTimestamp: targetTimestamp.trim(),
           offseasonSubtitle: offseasonSubtitle.trim(),
           showArrivalPrompt,
+          reminderDays: reminderDaysText
+            .split(",")
+            .map((v) => Math.floor(Number(v.trim())))
+            .filter((n) => Number.isFinite(n) && n >= 1 && n <= 365),
         }),
       ]);
       window.dispatchEvent(new Event("lamt:settings-updated"));
@@ -1567,7 +1576,25 @@ function SettingsTab({
         </fieldset>
 
         <div className="grid gap-3 border-t-2 border-[var(--color-border)] pt-5 md:grid-cols-2">
-          <label className="grid gap-1">
+          <label className="grid gap-1 md:col-span-2">
+            <span className="text-xs font-extrabold uppercase tracking-wider text-[var(--color-text-muted)]">
+              Automatic Countdown Reminders (Days Before Event)
+            </span>
+            <input
+              className="lamt-input"
+              value={reminderDaysText}
+              onChange={(event) => {
+                setReminderDaysText(event.target.value);
+                setDirty(true);
+                setSaved(false);
+              }}
+              placeholder="30, 14, 7, 2"
+            />
+            <span className="text-[11px] text-[var(--color-text-muted)]">
+              Comma-separated days before the target timestamp when subscribed devices automatically receive a Web Push reminder.
+            </span>
+          </label>
+          <label className="grid gap-1 md:col-span-2">
             <span className="text-xs font-extrabold uppercase tracking-wider text-[var(--color-text-muted)]">
               Active Event Name
             </span>
