@@ -1685,7 +1685,12 @@ function LivePageContent() {
     if (isPwaApp || liveQr) return;
     let active = true;
     const url = `${window.location.origin}/live?install=1`;
-    QRCode.toDataURL(url, { margin: 1, width: 320, errorCorrectionLevel: "M" })
+    QRCode.toDataURL(url, {
+      margin: 1,
+      width: 320,
+      errorCorrectionLevel: "M",
+      color: { dark: "#0F2439", light: "#00000000" },
+    })
       .then((dataUrl) => {
         if (active) setLiveQr(dataUrl);
       })
@@ -1892,7 +1897,7 @@ function LivePageContent() {
 
             {!isPwaPreview && liveQr && (
               // The QR code is for a laptop screen. A phone that is already here gets the install button instead.
-              <div className="mt-8 hidden w-fit md:block">
+              <div className="mt-8 hidden w-fit border-2 border-[var(--ucla-gold)] p-3 md:block">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={liveQr}
