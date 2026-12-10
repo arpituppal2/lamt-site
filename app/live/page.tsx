@@ -1830,7 +1830,7 @@ function LivePageContent() {
 
           <div
             className={`hero-copy relative z-10 w-full ${
-              isPwaPreview ? "" : "max-w-5xl py-4 sm:py-6 lg:-translate-y-6"
+              isPwaPreview ? "" : "max-w-5xl py-4 sm:py-6 lg:-translate-y-[74px]"
             }`}
           >
             <div className="min-w-0 max-w-2xl">
@@ -1907,7 +1907,7 @@ function LivePageContent() {
                   alt="QR code that opens LAMT Live on your phone"
                   width={128}
                   height={128}
-                  className="h-28 w-28 border-2 border-[var(--ucla-gold)] p-1.5"
+                  className="h-56 w-56 border-2 border-[var(--ucla-gold)] p-1.5"
                 />
               </div>
             )}
