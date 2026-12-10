@@ -56,11 +56,53 @@ function ProofBand() {
   );
 }
 
+const eventJsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'Event',
+  name: 'LAMT Gold 2027 — Los Angeles Math Tournament',
+  description:
+    'Official website for the Los Angeles Math Tournament (LAMT Gold 2027) at UCLA on Saturday, February 27, 2027. Free in-person math competition for high school and middle school students.',
+  startDate: '2027-02-27T08:00:00-08:00',
+  endDate: '2027-02-27T18:00:00-08:00',
+  eventStatus: 'https://schema.org/EventScheduled',
+  eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
+  isAccessibleForFree: true,
+  location: {
+    '@type': 'Place',
+    name: 'UCLA, Los Angeles, CA',
+    address: {
+      '@type': 'PostalAddress',
+      addressLocality: 'Los Angeles',
+      addressRegion: 'CA',
+      addressCountry: 'US',
+    },
+  },
+  organizer: {
+    '@type': 'Organization',
+    name: 'Los Angeles Math Tournament (LAMT)',
+    url: 'https://lamt.net',
+    email: 'info@lamt.net',
+  },
+  offers: {
+    '@type': 'Offer',
+    price: '0',
+    priceCurrency: 'USD',
+    availability: 'https://schema.org/InStock',
+    url: 'https://lamt.net/',
+  },
+  image: ['https://lamt.net/og.png'],
+  url: 'https://lamt.net/',
+};
+
 export default function HomePage() {
   const sponsorsByTier = getSponsorsByTier();
 
   return (
     <div>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(eventJsonLd) }}
+      />
       <HomeClient />
       <ProofBand />
       <EmailSection />

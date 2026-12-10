@@ -10,12 +10,15 @@ import './globals.css';
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://lamt.net'),
+  alternates: {
+    canonical: './',
+  },
   title: {
-    default: 'Los Angeles Math Tournament',
+    default: 'Los Angeles Math Tournament (LAMT Gold 2027)',
     template: '%s · LAMT',
   },
   description:
-    'Free UCLA-hosted math tournament for students in grade 12 or below. Sign up for emails for LAMT Blue and LAMT Gold.',
+    'Official website for the Los Angeles Math Tournament (LAMT Gold 2027) at UCLA on Saturday, February 27, 2027. Free in-person math competition for high school and middle school students.',
   applicationName: 'LAMT',
   icons: {
     icon: [
@@ -27,16 +30,16 @@ export const metadata: Metadata = {
   openGraph: {
     type: 'website',
     siteName: 'Los Angeles Math Tournament',
-    title: 'Los Angeles Math Tournament',
+    title: 'Los Angeles Math Tournament (LAMT Gold 2027)',
     description:
-      'Free UCLA-hosted math tournament for students in grade 12 or below.',
+      'Official website for the Los Angeles Math Tournament (LAMT Gold 2027) at UCLA on Saturday, February 27, 2027. Free in-person math competition for high school and middle school students.',
     images: [{ url: '/og.png', width: 1200, height: 630, alt: 'LAMT' }],
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Los Angeles Math Tournament',
+    title: 'Los Angeles Math Tournament (LAMT Gold 2027)',
     description:
-      'Free UCLA-hosted math tournament for students in grade 12 or below.',
+      'Official website for the Los Angeles Math Tournament (LAMT Gold 2027) at UCLA on Saturday, February 27, 2027. Free in-person math competition for high school and middle school students.',
     images: ['/og.png'],
   },
 };

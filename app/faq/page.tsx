@@ -13,10 +13,10 @@ const faqs: { q: string; a: ReactNode }[] = [
     a: (
       <p>
         <Strong>LAMT Gold 2027</Strong> (open to high school students and advanced middle schoolers)
-        will take place on <Strong>Saturday, February 27, 2027</Strong>, on the{' '}
-        <Strong>UCLA campus in Westwood (Los Angeles, CA)</Strong>. Details for{' '}
-        <Strong>LAMT Blue 2027</Strong> (our middle school division) will be announced on our
-        homepage and mailing list.
+        will take place <Strong>in person</Strong> on <Strong>Saturday, February 27, 2027</Strong>, on
+        the <Strong>UCLA campus in Westwood (Los Angeles, CA)</Strong> (there is no online
+        division). Details for <Strong>LAMT Blue 2027</Strong> (our middle school division) will be
+        announced on our homepage and mailing list.
       </p>
     ),
   },
@@ -41,9 +41,10 @@ const faqs: { q: string; a: ReactNode }[] = [
     q: 'Who is eligible to compete at LAMT?',
     a: (
       <p>
-        LAMT Gold 2027 is open globally to all students currently enrolled in{' '}
-        <Strong>Grade 12 or below</Strong>. While designed primarily for high school competitors,
-        advanced middle school students are welcome and encouraged to participate.
+        LAMT Gold 2027 is open exclusively to high school and middle school students currently
+        enrolled in <Strong>Grade 12 or below</Strong> (college and university students are not
+        eligible). While designed primarily for high school competitors, advanced middle school
+        students are welcome and encouraged to participate.
       </p>
     ),
   },
