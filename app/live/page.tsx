@@ -1356,10 +1356,10 @@ function LivePageContent() {
     showAppPrompt,
     deferredInstallPrompt,
     triggerInstall: triggerPlatformInstall,
+    promptInstallOnce,
   } = useInstallPlatform();
   const [online, setOnline] = useState(true);
   const [installFallback, setInstallFallback] = useState(false);
-  const [installStripDismissed, setInstallStripDismissed] = useState(false);
   const [setupHidden, setSetupHidden] = useState(false);
 
   // Live state via SWR (30s interval + focus/visibility/push revalidation)
@@ -1410,7 +1410,6 @@ function LivePageContent() {
         setSetupHidden(window.localStorage.getItem(SETUP_HIDDEN_KEY) === "1");
         setSeenUpdateId(Number(window.localStorage.getItem(SEEN_UPDATE_KEY)) || 0);
         setSeenStaffMsgId(Number(window.localStorage.getItem(SEEN_CHAT_MSG_KEY)) || 0);
-        setInstallStripDismissed(window.sessionStorage.getItem("lamt-live-install-strip-dismissed") === "1");
       } catch {}
 
       const canPush = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
@@ -1664,6 +1663,20 @@ function LivePageContent() {
   const isPwaApp = isStandalone || sourcePwa || isPwaPreview;
   const showOffseasonShell = (isLockedMode && !isPreview) || (isPwaPreview && simForcePublicShell);
   const effectiveStandalone = isPwaPreview ? simStandalone : isStandalone;
+  // The install CTA belongs on the public page. Inside the app shell there is nothing to install.
+  const showInstallCta = !isPwaApp && showAppPrompt;
+
+  // A phone that connects by scanning the laptop banner's QR code lands on /live?install=1.
+  // Ask for the app once per browser session: wait for the browser's install offer, then open it.
+  useEffect(() => {
+    if (searchParams.get("install") !== "1") return;
+    if (!/Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "")) return;
+    try {
+      if (sessionStorage.getItem("lamt-live-qr-install-done") === "1") return;
+      sessionStorage.setItem("lamt-live-qr-install-done", "1");
+    } catch {}
+    void promptInstallOnce();
+  }, [searchParams, promptInstallOnce]);
 
   useEffect(() => {
     document.documentElement.dataset.lamtPwa = isPwaApp ? "1" : "0";
@@ -1722,50 +1735,6 @@ function LivePageContent() {
       </div>
     </header>
   );
-
-  function dismissInstallStrip() {
-    setInstallStripDismissed(true);
-    try {
-      window.sessionStorage.setItem("lamt-live-install-strip-dismissed", "1");
-    } catch {}
-  }
-
-  const persistentInstallStrip =
-    !effectiveStandalone && showAppPrompt && !installStripDismissed ? (
-      <div className="w-full border-b border-[#CBD5E1] border-l-4 border-l-[#FFD100] bg-[#FFFFFF]">
-        <div
-          className={`mx-auto flex w-full items-center justify-between gap-3 px-4 py-2.5 ${
-            isPwaPreview ? "" : "sm:max-w-[540px]"
-          }`}
-        >
-          <div className="min-w-0">
-            <p className="text-xs sm:text-sm font-bold text-[#0F2439]">
-              Install LAMT Live{" "}
-              <span className="font-normal text-xs text-[#475569]">
-                · Offline schedule &amp; instant tournament alerts
-              </span>
-            </p>
-          </div>
-          <div className="flex shrink-0 items-center gap-2">
-            <button
-              type="button"
-              onClick={() => void triggerInstall()}
-              className="rounded-none bg-[#FFD100] px-3 py-1.5 text-xs font-bold text-[#0F2439]"
-            >
-              Install
-            </button>
-            <button
-              type="button"
-              onClick={dismissInstallStrip}
-              aria-label="Dismiss install banner"
-              className="flex h-7 w-7 items-center justify-center text-base font-bold text-[#64748B] hover:text-[#0F2439]"
-            >
-              ×
-            </button>
-          </div>
-        </div>
-      </div>
-    ) : null;
 
   // ── OFFSEASON / PRE-LAUNCH / POST-EVENT SHELL ───────────────────────────────────────
   if (showOffseasonShell) {
@@ -1873,8 +1842,8 @@ function LivePageContent() {
                 {heroSubtitle}
               </p>
 
-              {openRegs.length > 0 && (
-                <div className="mt-6 flex flex-wrap gap-3">
+              {(openRegs.length > 0 || showInstallCta) && (
+                <div className="mt-6 flex flex-col items-stretch gap-3 sm:items-start">
                   {openRegs.map((comp) => (
                     <a
                       key={comp.id}
@@ -1886,6 +1855,15 @@ function LivePageContent() {
                       {comp.name ? `Register for ${comp.name}` : "Register"}
                     </a>
                   ))}
+                  {showInstallCta && (
+                    <button
+                      type="button"
+                      onClick={() => void triggerInstall()}
+                      className="w-full sm:w-auto border-2 border-white bg-transparent px-5 py-2.5 text-sm font-extrabold text-white transition-all duration-150 hover:bg-white hover:text-[#2774AE] active:scale-[0.98]"
+                    >
+                      Install LAMT Live
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -1996,7 +1974,6 @@ function LivePageContent() {
             }
           >
             {pwaHeaderChrome(() => {})}
-            {persistentInstallStrip}
             {notificationBanner}
             {offseasonStage}
           </div>
@@ -2006,8 +1983,6 @@ function LivePageContent() {
 
     return (
       <div className="live-pwa-root w-full bg-[var(--ucla-blue)]">
-        {persistentInstallStrip}
-        {notificationBanner}
         {offseasonStage}
       </div>
     );
@@ -2120,8 +2095,6 @@ function LivePageContent() {
             </div>
           </div>
         )}
-        {persistentInstallStrip}
-
         <main
           className={
             activeTab === "help"

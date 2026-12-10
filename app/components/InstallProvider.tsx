@@ -7,6 +7,7 @@ import {
   useEffect,
   useMemo,
   useState,
+  useRef,
   type ReactNode,
 } from 'react';
 import Link from 'next/link';
@@ -28,6 +29,8 @@ export interface InstallPlatformState {
   openInstallModal: () => void;
   closeInstallModal: () => void;
   triggerInstall: () => Promise<'accepted' | 'dismissed' | 'unavailable'>;
+  // Opens the browser's install offer once, without a tap. Browsers ignore taps that did not come from a user.
+  promptInstallOnce: () => Promise<'accepted' | 'dismissed' | 'unavailable'>;
 }
 
 const DEFAULT_STATE: InstallPlatformState = {
@@ -42,6 +45,7 @@ const DEFAULT_STATE: InstallPlatformState = {
   openInstallModal: () => {},
   closeInstallModal: () => {},
   triggerInstall: async () => 'unavailable',
+  promptInstallOnce: async () => 'unavailable',
 };
 
 const InstallContext = createContext<InstallPlatformState>(DEFAULT_STATE);
@@ -79,6 +83,8 @@ export default function InstallProvider({ children }: { children: ReactNode }) {
   const [isAndroid, setIsAndroid] = useState(false);
   const [deferredInstallPrompt, setDeferredInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isInstallModalOpen, setIsInstallModalOpen] = useState(false);
+  // The install offer arrives after mount. Keep it in a ref so a timer can read the live value.
+  const deferredRef = useRef<BeforeInstallPromptEvent | null>(null);
 
   useEffect(() => {
     const resolveFlags = () => {
@@ -106,9 +112,11 @@ export default function InstallProvider({ children }: { children: ReactNode }) {
 
     const onBeforeInstall = (e: Event) => {
       e.preventDefault();
+      deferredRef.current = e as BeforeInstallPromptEvent;
       setDeferredInstallPrompt(e as BeforeInstallPromptEvent);
     };
     const onAppInstalled = () => {
+      deferredRef.current = null;
       setDeferredInstallPrompt(null);
       setIsStandalone(true);
       setIsInstallModalOpen(false);
@@ -142,6 +150,7 @@ export default function InstallProvider({ children }: { children: ReactNode }) {
       try {
         await deferredInstallPrompt.prompt();
         const { outcome } = await deferredInstallPrompt.userChoice;
+        deferredRef.current = null;
         setDeferredInstallPrompt(null);
         if (outcome === 'accepted') {
           setIsStandalone(true);
@@ -151,6 +160,7 @@ export default function InstallProvider({ children }: { children: ReactNode }) {
         setIsInstallModalOpen(true);
         return 'dismissed';
       } catch {
+        deferredRef.current = null;
         setDeferredInstallPrompt(null);
         setIsInstallModalOpen(true);
         return 'unavailable';
@@ -159,6 +169,27 @@ export default function InstallProvider({ children }: { children: ReactNode }) {
     setIsInstallModalOpen(true);
     return 'unavailable';
   }, [deferredInstallPrompt]);
+
+  // Waits up to 10s for the browser's install offer, then opens it without a tap.
+  // Used for a phone that arrives from the QR code on the laptop banner.
+  const promptInstallOnce = useCallback(async () => {
+    for (let i = 0; i < 40 && !deferredRef.current; i += 1) {
+      await new Promise((resolve) => window.setTimeout(resolve, 250));
+    }
+    const event = deferredRef.current;
+    if (!event) return 'unavailable';
+    try {
+      await event.prompt();
+      const { outcome } = await event.userChoice;
+      deferredRef.current = null;
+      setDeferredInstallPrompt(null);
+      if (outcome === 'accepted') {
+        setIsStandalone(true);
+        return 'accepted';
+      }
+    } catch {}
+    return 'dismissed';
+  }, []);
 
   const showAppPrompt =
     !isStandalone && (isIosOrIpad || isAndroid || Boolean(deferredInstallPrompt));
@@ -176,6 +207,7 @@ export default function InstallProvider({ children }: { children: ReactNode }) {
       openInstallModal,
       closeInstallModal,
       triggerInstall,
+      promptInstallOnce,
     }),
     [
       isStandalone,
@@ -189,6 +221,7 @@ export default function InstallProvider({ children }: { children: ReactNode }) {
       openInstallModal,
       closeInstallModal,
       triggerInstall,
+      promptInstallOnce,
     ],
   );
 

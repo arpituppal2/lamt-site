@@ -3,6 +3,7 @@ import type { Metadata, Viewport } from 'next';
 import NavbarClient from './components/NavbarClient';
 import FooterClient from './components/FooterClient';
 import InstallProvider from './components/InstallProvider';
+import AppDownloadBanner from './components/AppDownloadBanner';
 import KaTeXLoader from './components/KaTeXLoader';
 import AnimationEngine from './components/AnimationEngine';
 import './globals.css';
@@ -57,6 +58,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <KaTeXLoader />
         <AnimationEngine />
         <InstallProvider>
+          <AppDownloadBanner />
           <NavbarClient />
           <main className="flex-1">{children}</main>
           <FooterClient />
