@@ -57,12 +57,12 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           }}
         />
       </head>
-      <body className="transition-colors duration-300">
+      <body className="flex min-h-dvh flex-col transition-colors duration-300">
         <KaTeXLoader />
         <AnimationEngine />
         <NavbarClient />
         <DarkModeToggle />
-        <main>{children}</main>
+        <main className="flex-1">{children}</main>
         <FooterClient />
       </body>
     </html>

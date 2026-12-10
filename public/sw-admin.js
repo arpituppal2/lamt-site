@@ -1,5 +1,5 @@
-const ADMIN_CACHE = "lamt-admin-v1";
-const ADMIN_SHELL = ["/admin", "/manifest-admin.webmanifest", "/admin-icon-192.png", "/admin-icon-512.png"];
+const ADMIN_CACHE = "lamt-admin-v2";
+const ADMIN_SHELL = ["/admin", "/manifest-admin.webmanifest", "/icon-192.png", "/favicon-32.png", "/admin-icon-192.png", "/admin-icon-512.png"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -81,8 +81,8 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(payload.title, {
       body: payload.body,
-      icon: "/admin-icon-192.png",
-      badge: "/admin-icon-192.png",
+      icon: "/icon-192.png",
+      badge: "/favicon-32.png",
       tag: payload.tag || "lamt-ops",
       renotify: true,
       data: { url: payload.url || "/admin" },

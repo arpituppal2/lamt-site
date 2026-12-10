@@ -228,6 +228,8 @@ export const api = {
     apiFetch<{ chat: LiveChat; position: number; socketToken: string }>(`/chat/${id}`),
   sendChatMessage: (id: number, body: string) =>
     apiFetch<{ status: string }>(`/chat/${id}`, { method: "POST", body: JSON.stringify({ body }) }),
+  attachChatPush: (id: number, endpoint: string) =>
+    apiFetch<{ status: string }>(`/chat/${id}/push`, { method: "POST", body: JSON.stringify({ endpoint }) }),
   getChats: () =>
     apiFetch<{ waitingCount: number; queue: LiveChat[]; active: LiveChat[] }>("/chats"),
   claimChat: (id: number) =>

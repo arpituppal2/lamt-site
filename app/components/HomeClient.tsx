@@ -9,14 +9,16 @@ import {
   getOpenRegistrations,
   getVisibleCompetitions,
   isValidRegisterUrl,
+  normalizeEventTimestamp,
   parseSiteSettings,
   type Competition,
   type SiteMode,
 } from '../lib/settings';
 
 function getCountdownParts(targetDate: string, now: number) {
-  if (!targetDate) return null;
-  const target = new Date(targetDate).getTime();
+  const normalized = normalizeEventTimestamp(targetDate);
+  if (!normalized) return null;
+  const target = new Date(normalized).getTime();
   if (Number.isNaN(target)) return null;
   const diff = target - now;
   if (diff <= 0) {
@@ -41,19 +43,25 @@ function getCountdownParts(targetDate: string, now: number) {
 export default function HomeClient() {
   const [competitions, setCompetitions] = useState<Competition[]>([]);
   const [siteMode, setSiteMode] = useState<SiteMode>('offseason');
+  const [targetTimestampOverride, setTargetTimestampOverride] = useState('');
+  const [serverOffsetMs, setServerOffsetMs] = useState(0);
   // null until client mount so static export does not bake build-time clock.
   const [now, setNow] = useState<number | null>(null);
 
   useEffect(() => {
     let mounted = true;
     const loadSettings = () => {
-      api
-        .getSettings()
-        .then(({ settings }) => {
+      Promise.all([api.getSettings(), api.getLiveState().catch(() => null)])
+        .then(([{ settings }, liveState]) => {
           if (!mounted) return;
           const parsed = parseSiteSettings(settings);
           setSiteMode(parsed.siteMode);
           setCompetitions(parsed.competitions);
+          setTargetTimestampOverride(liveState?.siteConfig?.targetTimestamp?.trim() || '');
+          const parsedServer = liveState?.serverTime ? Date.parse(liveState.serverTime) : Number.NaN;
+          if (Number.isFinite(parsedServer)) {
+            setServerOffsetMs(parsedServer - Date.now());
+          }
         })
         .catch(() => {});
     };
@@ -131,9 +139,13 @@ export default function HomeClient() {
           </>
         ) : (
           <div className={`hero-events-grid mb-6 grid gap-3 ${gridCols}`}>
-            {visibleComps.map((comp) => {
-              const cd = now === null ? null : getCountdownParts(comp.date, now);
-              const dateLabel = formatCompetitionDate(comp.date);
+            {visibleComps.map((comp, idx) => {
+              const effectiveDate =
+                idx === 0 && visibleComps.length === 1 && targetTimestampOverride
+                  ? targetTimestampOverride
+                  : comp.date;
+              const cd = now === null ? null : getCountdownParts(effectiveDate, now + serverOffsetMs);
+              const dateLabel = formatCompetitionDate(effectiveDate);
               const canRegisterHere =
                 comp.registerEnabled &&
                 isValidRegisterUrl(comp.registerUrl) &&
@@ -142,13 +154,23 @@ export default function HomeClient() {
               return (
                 <div
                   key={comp.id}
-                  className="flex flex-col justify-between gap-2.5 border border-white/25 bg-[var(--ucla-blue-deep)]/60 p-4 backdrop-blur-sm dark:bg-[#000000]"
+                  className="flex flex-col justify-between gap-2 py-1"
                 >
                   <div>
                     <div className="flex flex-wrap items-baseline justify-between gap-2">
-                      <span className="text-base sm:text-lg font-extrabold text-[var(--ucla-gold)]">
-                        {comp.name || 'LAMT Event'}
-                      </span>
+                      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                        <span className="text-base sm:text-lg font-extrabold text-[var(--ucla-gold)]">
+                          {comp.name || 'LAMT Event'}
+                        </span>
+                        {comp.subtitle && (
+                          <>
+                            <span className="text-white/75" aria-hidden="true">·</span>
+                            <span className="text-sm sm:text-base font-medium text-white/90">
+                              {comp.subtitle}
+                            </span>
+                          </>
+                        )}
+                      </div>
                       {siteMode === 'tournament' && (!cd || cd.passed) && (
                         <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-white">
                           <span className="h-2 w-2 rounded-full bg-[var(--ucla-gold)]" aria-hidden="true" />
@@ -156,9 +178,6 @@ export default function HomeClient() {
                         </span>
                       )}
                     </div>
-                    {comp.subtitle && (
-                      <p className="mt-1 text-xs sm:text-sm text-white/90">{comp.subtitle}</p>
-                    )}
                     {dateLabel && (
                       <p className="mt-1 text-xs font-bold text-white/75">{dateLabel}</p>
                     )}
@@ -193,7 +212,7 @@ export default function HomeClient() {
           </div>
         )}
 
-        <div className="hero-enter enter-run flex flex-col sm:flex-row sm:flex-wrap gap-3 border-t border-white/20 pt-6" data-delay="2">
+        <div className="hero-enter enter-run flex flex-col sm:flex-row sm:flex-wrap gap-3" data-delay="2">
           {siteMode === 'tournament' && (
             <>
               <Link href="/live" className="btn-gold w-full sm:w-auto text-center">
@@ -220,7 +239,7 @@ export default function HomeClient() {
               </a>
               <Link
                 href="/live"
-                className="inline-flex w-full sm:w-auto items-center justify-center min-h-[3.25rem] border-2 border-white/75 px-6 py-3.5 text-base font-extrabold text-white transition-colors hover:border-[var(--ucla-gold)] hover:bg-[var(--ucla-gold)] hover:text-[var(--ucla-blue-deep)]"
+                className="inline-flex md:hidden w-full sm:w-auto items-center justify-center min-h-[3.25rem] border-2 border-white/75 px-6 py-3.5 text-base font-extrabold text-white transition-colors hover:border-[var(--ucla-gold)] hover:bg-[var(--ucla-gold)] hover:text-[var(--ucla-blue-deep)]"
               >
                 LAMT Live App
               </Link>
@@ -235,7 +254,7 @@ export default function HomeClient() {
 
           {siteMode === 'countdown' && !singleOpenComp && (
             <>
-              <Link href="/live" className="btn-gold w-full sm:w-auto text-center">
+              <Link href="/live" className="btn-gold md:hidden w-full sm:w-auto text-center">
                 Get LAMT Live App
               </Link>
               <a
@@ -254,7 +273,7 @@ export default function HomeClient() {
               </a>
               <Link
                 href="/live"
-                className="inline-flex w-full sm:w-auto items-center justify-center min-h-[3.25rem] border-2 border-white/75 px-6 py-3.5 text-base font-extrabold text-white transition-colors hover:border-[var(--ucla-gold)] hover:bg-[var(--ucla-gold)] hover:text-[var(--ucla-blue-deep)]"
+                className="inline-flex md:hidden w-full sm:w-auto items-center justify-center min-h-[3.25rem] border-2 border-white/75 px-6 py-3.5 text-base font-extrabold text-white transition-colors hover:border-[var(--ucla-gold)] hover:bg-[var(--ucla-gold)] hover:text-[var(--ucla-blue-deep)]"
               >
                 LAMT Live App
               </Link>

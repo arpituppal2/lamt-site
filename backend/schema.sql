@@ -55,6 +55,7 @@ CREATE TABLE IF NOT EXISTS live_chats (
 );
 
 ALTER TABLE live_chats ADD COLUMN IF NOT EXISTS claimed_by TEXT;
+ALTER TABLE live_chats ADD COLUMN IF NOT EXISTS push_endpoint TEXT;
 
 CREATE INDEX IF NOT EXISTS idx_live_chats_status ON live_chats(status);
 CREATE INDEX IF NOT EXISTS idx_live_chats_created_at ON live_chats(created_at DESC);

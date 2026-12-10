@@ -5,6 +5,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { api } from '../lib/api';
+import { useIsPwaApp } from '../lib/pwa';
 import { getOpenRegistrations, parseSiteSettings, type Competition, type SiteMode } from '../lib/settings';
 
 type NavLink = { href: string; label: string; external: boolean; live?: boolean };
@@ -29,6 +30,7 @@ export default function NavbarClient() {
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const regDropdownRef = useRef<HTMLDivElement | null>(null);
   const pathname = usePathname();
+  const isLivePwa = useIsPwaApp(pathname);
 
   useEffect(() => {
     setMenuOpen(false);
@@ -107,7 +109,7 @@ export default function NavbarClient() {
     ? [...BASE_LINKS, { href: '/live', label: 'TOURNAMENT DAY', external: false, live: true }]
     : BASE_LINKS;
 
-  if (pathname.startsWith('/live')) {
+  if (isLivePwa) {
     return null;
   }
 
@@ -117,7 +119,7 @@ export default function NavbarClient() {
         <div
           role="region"
           aria-label="Tournament Day live announcement"
-          className="relative z-[70] w-full border-b-2 border-[var(--ucla-blue-deep)]/20 bg-[var(--ucla-gold)] text-[var(--ucla-blue-deep)]"
+          className={`${isTournament ? '' : 'md:hidden '}relative z-[70] w-full border-b-2 border-[var(--ucla-blue-deep)]/20 bg-[var(--ucla-gold)] text-[var(--ucla-blue-deep)]`}
         >
           <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-3 px-4 py-2 min-[901px]:px-8">
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 text-xs sm:text-sm font-extrabold">
@@ -179,7 +181,7 @@ export default function NavbarClient() {
                 href={openRegs[0].registerUrl}
                 target={openRegs[0].registerUrl.startsWith('/') ? undefined : '_blank'}
                 rel={openRegs[0].registerUrl.startsWith('/') ? undefined : 'noreferrer'}
-                className={`${linkClass} border-2 border-[var(--ucla-gold)] px-2.5 py-1.5 min-[1180px]:px-3 min-[1180px]:py-2 text-[var(--ucla-gold)] hover:bg-[var(--ucla-gold)] hover:text-[var(--ucla-blue-deep)] hover:opacity-100`}
+                className={linkClass}
               >
                 REGISTER
               </a>
@@ -192,7 +194,7 @@ export default function NavbarClient() {
                   onClick={() => setRegDropdownOpen((v) => !v)}
                   aria-expanded={regDropdownOpen}
                   aria-haspopup="menu"
-                  className={`${linkClass} inline-flex items-center gap-1.5 border-2 border-[var(--ucla-gold)] px-2.5 py-1.5 min-[1180px]:px-3 min-[1180px]:py-2 text-[var(--ucla-gold)] hover:bg-[var(--ucla-gold)] hover:text-[var(--ucla-blue-deep)] hover:opacity-100`}
+                  className={`${linkClass} inline-flex items-center gap-1.5`}
                 >
                   REGISTER
                   <span aria-hidden="true" className="text-xs">{regDropdownOpen ? '▴' : '▾'}</span>
@@ -302,7 +304,7 @@ export default function NavbarClient() {
                 href={comp.registerUrl}
                 target={comp.registerUrl.startsWith('/') ? undefined : '_blank'}
                 rel={comp.registerUrl.startsWith('/') ? undefined : 'noreferrer'}
-                className="inline-flex items-center justify-between border-2 border-[var(--ucla-gold)] px-3 py-2 text-base font-extrabold uppercase tracking-wide text-[var(--ucla-gold)] transition-colors hover:bg-[var(--ucla-gold)] hover:text-[var(--ucla-blue-deep)]"
+                className="inline-flex items-center justify-between text-lg font-extrabold uppercase tracking-wide text-white transition-opacity hover:opacity-70"
                 style={{
                   opacity: menuOpen ? 1 : 0,
                   transform: menuOpen ? 'translateY(0)' : 'translateY(-6px)',

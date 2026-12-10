@@ -4,6 +4,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { DiscordLogoIcon, EnvelopeClosedIcon, LinkedInLogoIcon } from '@radix-ui/react-icons';
+import { useIsPwaApp } from '../lib/pwa';
 
 const DISCORD_URL = 'https://discord.gg/tqR3bGjVke';
 
@@ -23,7 +24,8 @@ const FacebookIcon = () => (
 
 export default function FooterClient() {
   const pathname = usePathname();
-  if (pathname.startsWith('/live')) return null;
+  const isLivePwa = useIsPwaApp(pathname);
+  if (isLivePwa) return null;
 
   const socialLinks = [
     { title: 'Email', href: 'mailto:info@lamt.net', icon: <EnvelopeClosedIcon width={18} height={18} /> },

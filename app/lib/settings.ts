@@ -44,9 +44,21 @@ export function isValidRegisterUrl(url: string): boolean {
   }
 }
 
+export const DEFAULT_TOURNAMENT_TIMESTAMP = "2027-02-27T08:00:00-08:00";
+
+export function normalizeEventTimestamp(raw: string | undefined): string {
+  const trimmed = (raw || "").trim();
+  if (!trimmed) return "";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    return `${trimmed}T08:00:00-08:00`;
+  }
+  return trimmed;
+}
+
 export function formatCompetitionDate(iso: string): string {
-  if (!iso) return "";
-  const d = new Date(iso);
+  const normalized = normalizeEventTimestamp(iso);
+  if (!normalized) return "";
+  const d = new Date(normalized);
   if (Number.isNaN(d.getTime())) return "";
   return d.toLocaleDateString("en-US", {
     month: "short",
@@ -54,6 +66,7 @@ export function formatCompetitionDate(iso: string): string {
     year: "numeric",
     hour: "numeric",
     minute: "2-digit",
+    timeZone: "America/Los_Angeles",
   });
 }
 

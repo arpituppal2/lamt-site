@@ -2,9 +2,11 @@
 
 import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
+import { useIsPwaApp } from '../lib/pwa';
 
 export default function DarkModeToggle() {
   const pathname = usePathname();
+  const isPwaApp = useIsPwaApp(pathname);
   const [dark, setDark] = useState(false);
   const [mounted, setMounted] = useState(false);
 
@@ -24,7 +26,7 @@ export default function DarkModeToggle() {
     localStorage.setItem('lamt-theme', next ? 'dark' : 'light');
   };
 
-  if (!mounted || pathname.startsWith('/live')) return null;
+  if (!mounted || pathname.startsWith('/live') || isPwaApp) return null;
 
   return (
     <button

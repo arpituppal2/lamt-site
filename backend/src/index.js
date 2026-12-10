@@ -351,64 +351,61 @@ function mapEnumToSiteMode(mode) {
   return 'offseason';
 }
 
+async function sendPushToRows(rows, { title, body, url, tag }) {
+  if (!rows || rows.length === 0) return { targeted: 0, sent: 0, pruned: 0 };
+  await ensureVapidConfig();
+  const payload = JSON.stringify({ title, body, url, tag });
+  const staleIds = [];
+  let sent = 0;
+
+  // Batch fan-out in chunks of 100 concurrent promises
+  const CHUNK_SIZE = 100;
+  for (let i = 0; i < rows.length; i += CHUNK_SIZE) {
+    const chunk = rows.slice(i, i + CHUNK_SIZE);
+    await Promise.allSettled(
+      chunk.map(async (row) => {
+        try {
+          await webpush.sendNotification(
+            {
+              endpoint: row.endpoint,
+              keys: { p256dh: row.p256dh, auth: row.auth },
+            },
+            payload,
+          );
+          sent += 1;
+        } catch (err) {
+          if (err && (err.statusCode === 404 || err.statusCode === 410)) {
+            staleIds.push(row.id);
+          }
+        }
+      }),
+    );
+  }
+
+  if (staleIds.length > 0) {
+    await pool.query('DELETE FROM push_subscriptions WHERE id = ANY($1::int[])', [staleIds]);
+  }
+  return { targeted: rows.length, sent, pruned: staleIds.length };
+}
+
 async function sendPushNotification({
   title,
   body,
   url = '/live?tab=updates',
   tag = 'lamt-live-update',
   role = 'student',
-  audienceRole = 'all',
   topic = 'tournament',
 }) {
   try {
-    await ensureVapidConfig();
     let subs;
     if (role === 'admin') {
       subs = await pool.query("SELECT id, endpoint, p256dh, auth FROM push_subscriptions WHERE role = 'admin'");
     } else if (topic === 'daily') {
       subs = await pool.query("SELECT id, endpoint, p256dh, auth FROM push_subscriptions WHERE role = 'student' AND topic_daily = true");
-    } else if (audienceRole && audienceRole !== 'all') {
-      subs = await pool.query(
-        "SELECT id, endpoint, p256dh, auth FROM push_subscriptions WHERE role = 'student' AND topic_tournament = true AND audience_role = $1",
-        [audienceRole],
-      );
     } else {
       subs = await pool.query("SELECT id, endpoint, p256dh, auth FROM push_subscriptions WHERE role = 'student' AND topic_tournament = true");
     }
-    if (subs.rows.length === 0) return { targeted: 0, sent: 0, pruned: 0 };
-
-    const payload = JSON.stringify({ title, body, url, tag });
-    const staleIds = [];
-    let sent = 0;
-
-    // Batch fan-out in chunks of 100 concurrent promises
-    const CHUNK_SIZE = 100;
-    for (let i = 0; i < subs.rows.length; i += CHUNK_SIZE) {
-      const chunk = subs.rows.slice(i, i + CHUNK_SIZE);
-      await Promise.allSettled(
-        chunk.map(async (row) => {
-          try {
-            await webpush.sendNotification(
-              {
-                endpoint: row.endpoint,
-                keys: { p256dh: row.p256dh, auth: row.auth },
-              },
-              payload,
-            );
-            sent += 1;
-          } catch (err) {
-            if (err && (err.statusCode === 404 || err.statusCode === 410)) {
-              staleIds.push(row.id);
-            }
-          }
-        }),
-      );
-    }
-
-    if (staleIds.length > 0) {
-      await pool.query('DELETE FROM push_subscriptions WHERE id = ANY($1::int[])', [staleIds]);
-    }
-    return { targeted: subs.rows.length, sent, pruned: staleIds.length };
+    return await sendPushToRows(subs.rows, { title, body, url, tag });
   } catch (err) {
     console.error('push broadcast error', err.message);
     return { targeted: 0, sent: 0, pruned: 0 };
@@ -862,13 +859,22 @@ app.post('/chat/start', limitChatStart, csrfProtection, async (req, res) => {
   if (session) userId = session.userId;
 
   try {
+    const cleanName = String(name).trim().slice(0, 100);
     const inserted = await pool.query(
       'INSERT INTO live_chats (name, email) VALUES ($1, $2) RETURNING id, name, email, status, claimed_by, created_at, claimed_at, closed_at',
-      [String(name).trim().slice(0, 100), email ? String(email).trim().slice(0, 200) : null],
+      [cleanName, email ? String(email).trim().slice(0, 200) : null],
     );
     const chat = inserted.rows[0];
     const position = await computePosition(pool, chat.id);
     const chatToken = makeChatToken(chat.id, userId);
+    void sendPushNotification({
+      title: `New Help Desk: ${cleanName}`,
+      body: `${cleanName} opened a Help Desk conversation.`,
+      url: '/admin?tab=livechat',
+      tag: `lamt-desk-${chat.id}`,
+      role: 'admin',
+      topic: 'admin',
+    });
     // Append, don't overwrite: csrfProtection may have just issued csrf_token in this same response.
     const priorCookies = res.getHeader('Set-Cookie');
     res.setHeader('Set-Cookie', [
@@ -962,6 +968,31 @@ app.post('/chat/:id', limitChat, csrfProtection, async (req, res) => {
   }
 });
 
+app.post('/chat/:id/push', limitChat, csrfProtection, async (req, res) => {
+  const id = req.params.id;
+  const { endpoint } = req.body || {};
+  if (typeof endpoint !== 'string' || !endpoint.trim()) {
+    return res.status(400).json({ error: 'endpoint required' });
+  }
+  let chatToken = '';
+  const cookieHeader = req.headers.cookie || '';
+  for (const part of cookieHeader.split(';')) {
+    const [name, ...rest] = part.trim().split('=');
+    if (name === 'lamt_chat_token') chatToken = rest.join('=');
+  }
+  const session = readSessionCookie(req);
+  const userId = session ? session.userId : null;
+  if (!verifyChatToken(chatToken, id, userId)) return res.status(401).json({ error: 'invalid or missing chat token' });
+
+  try {
+    await pool.query('UPDATE live_chats SET push_endpoint = $1 WHERE id = $2', [endpoint.trim().slice(0, 2048), id]);
+    return res.json({ status: 'attached' });
+  } catch (err) {
+    console.error('chat push attach error', err.message);
+    return res.status(500).json({ error: 'internal error' });
+  }
+});
+
 app.get('/chats', requireStaff, limitSession, enforceSessionRevocation, async (req, res) => {
   try {
     const waitingRes = await pool.query(
@@ -1042,7 +1073,7 @@ app.post('/chat/:id/staff', requireStaff, csrfProtection, async (req, res) => {
   const session = readSessionCookie(req);
   const staffName = session?.userName ? String(session.userName).slice(0, 100) : null;
   try {
-    const chatRes = await pool.query('SELECT status FROM live_chats WHERE id = $1', [id]);
+    const chatRes = await pool.query('SELECT status, push_endpoint FROM live_chats WHERE id = $1', [id]);
     if (chatRes.rows.length === 0) return res.status(404).json({ error: 'not found' });
     if (chatRes.rows[0].status === 'closed') return res.status(400).json({ error: 'chat closed' });
     const cleanBody = String(body).trim().slice(0, 2000);
@@ -1065,6 +1096,20 @@ app.post('/chat/:id/staff', requireStaff, csrfProtection, async (req, res) => {
       body: cleanBody,
       createdAt: message.created_at,
     });
+    const pushEndpoint = chatRes.rows[0].push_endpoint;
+    if (pushEndpoint) {
+      void pool
+        .query('SELECT id, endpoint, p256dh, auth FROM push_subscriptions WHERE endpoint = $1', [pushEndpoint])
+        .then((subRes) =>
+          sendPushToRows(subRes.rows, {
+            title: staffName ? `Reply from ${staffName}` : 'LAMT Help Desk Reply',
+            body: cleanBody.slice(0, 180),
+            url: '/live?tab=help',
+            tag: `lamt-help-${id}`,
+          }),
+        )
+        .catch(() => {});
+    }
     return res.json({ status: 'sent' });
   } catch (err) {
     console.error('chat staff send error', err.message);

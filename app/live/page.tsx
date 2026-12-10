@@ -7,17 +7,14 @@ import Link from "next/link";
 import useSWR from "swr";
 import {
   Bell,
-  Calendar,
   Check,
   Home,
-  Info,
   MapPin,
   Megaphone,
   MessageSquare,
   Send,
 } from "lucide-react";
 import type {
-  AudienceRole,
   ChatMessage,
   ScheduleItem,
   Update,
@@ -26,18 +23,17 @@ import type {
 } from "./types";
 import { DEFAULT_SCHEDULE, DEFAULT_UPDATES } from "./types";
 import CampusMap, { CAMPUS_VENUES, buildVenueMapsUrl } from "./CampusMap";
-import { api, ApiError, CALENDAR_ICS_URL, WS_BASE, type LiveStateResponse } from "../lib/api";
+import { api, ApiError, WS_BASE, type LiveStateResponse } from "../lib/api";
 import {
   formatCompetitionDate,
   getVisibleCompetitions,
   isValidRegisterUrl,
+  normalizeEventTimestamp,
   siteModeToTournamentMode,
   parseSiteSettings,
 } from "../lib/settings";
 
 type LiveTab = "home" | "updates" | "guide" | "help";
-type OffseasonTab = "home" | "info";
-type UserRoleChoice = Exclude<AudienceRole, "all">;
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -48,8 +44,6 @@ const CHAT_ID_KEY = "lamt_live_chat_id";
 const SETUP_HIDDEN_KEY = "lamt_live_setup_hidden";
 const SEEN_UPDATE_KEY = "lamt_live_seen_update_id";
 const SEEN_CHAT_MSG_KEY = "lamt_live_seen_chat_msg_id";
-const AUDIENCE_ROLE_KEY = "lamt_live_audience_role";
-const ARRIVAL_PLAN_DONE_KEY = "lamt_live_arrival_plan_saved";
 
 const MAX_WS_RETRIES = 5;
 const MAX_WS_DELAY_MS = 16_000;
@@ -398,42 +392,50 @@ function LiveScheduleTimeline({
 function UpdatesFeed({
   updates,
   loading,
-  pushSupported,
   pushSubscribed,
   pushBusy,
+  pushNotice,
   onTogglePush,
   desktopMode = false,
 }: {
   updates: Update[];
   loading: boolean;
-  pushSupported: boolean;
   pushSubscribed: boolean;
   pushBusy: boolean;
+  pushNotice: string | null;
   onTogglePush: () => void;
   desktopMode?: boolean;
 }) {
   return (
     <div className="grid">
       <div className="flex items-end justify-between gap-3">
-        <h1 className="text-2xl font-bold tracking-tight text-[#0F2439] dark:text-[#F8FAFC]">
+        <h1 className="text-2xl font-bold tracking-tight text-[#0F2439]">
           Live Updates
         </h1>
-        {pushSupported && (
-          <button
-            type="button"
-            onClick={onTogglePush}
-            disabled={pushBusy}
-            className={
-              pushSubscribed
-                ? "border border-[#CBD5E1] bg-[#FFFFFF] px-3 py-2 text-xs font-bold text-[#0F2439] dark:border-white/12 dark:bg-[#131C2E] dark:text-[#F8FAFC]"
-                : "bg-[#FFD100] px-3 py-2 text-xs font-bold text-[#0F2439] active:scale-[0.98]"
-            }
-          >
-            {pushBusy ? "..." : pushSubscribed ? "Alerts On ✓" : "Notify Me"}
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={onTogglePush}
+          disabled={pushBusy}
+          aria-label={pushSubscribed ? "Turn off push alerts" : "Turn on push alerts"}
+          title={pushSubscribed ? "Push alerts on — click to turn off" : "Turn on push alerts"}
+          className={`relative flex h-9 w-9 shrink-0 items-center justify-center transition-colors active:scale-[0.96] ${
+            pushSubscribed
+              ? "bg-[#FFD100] text-[#0F2439]"
+              : "border border-[#CBD5E1] bg-[#FFFFFF] text-[#0F2439] hover:border-[#226FA8]"
+          }`}
+        >
+          <Bell size={19} strokeWidth={2} />
+          {pushSubscribed && (
+            <span className="absolute right-1.5 top-1.5 h-[6px] w-[6px] bg-[#0F2439]" />
+          )}
+        </button>
       </div>
       <div className="mt-3 mb-0 h-[2px] w-full bg-[#FFD100]" />
+      {pushNotice && (
+        <p className="mt-3 border-l-4 border-l-[#FFD100] bg-[#FFFFFF] px-3 py-2 text-xs font-bold text-[#0F2439]">
+          {pushNotice}
+        </p>
+      )}
 
       {loading && updates.length === 0 ? (
         <div className="grid divide-y divide-[#CBD5E1] dark:divide-white/12">
@@ -658,11 +660,13 @@ function LiveChatPanel({
   active,
   liveDayActive,
   desktopMode = false,
+  isPwaApp = true,
   onStaffMessage,
 }: {
   active: boolean;
   liveDayActive: boolean;
   desktopMode?: boolean;
+  isPwaApp?: boolean;
   onStaffMessage: (msgId: number) => void;
 }) {
   const [chatId, setChatId] = useState<number | null>(null);
@@ -832,6 +836,24 @@ function LiveChatPanel({
     }
   }, [active, chat?.messages.length]);
 
+  useEffect(() => {
+    if (!chatId || !liveDayActive || chat?.status === "closed") return;
+    if (!("serviceWorker" in navigator)) return;
+    let alive = true;
+    navigator.serviceWorker
+      .getRegistration("/live")
+      .then((reg) => reg?.pushManager?.getSubscription())
+      .then((sub) => {
+        if (alive && sub?.endpoint) {
+          return api.attachChatPush(chatId, sub.endpoint);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [chatId, liveDayActive, chat?.status]);
+
   async function startChat(event: React.FormEvent) {
     event.preventDefault();
     if (!name.trim()) return;
@@ -909,9 +931,9 @@ function LiveChatPanel({
   if (!liveDayActive) {
     return (
       <div
-        className={`grid px-4 pt-5 pb-[calc(76px+env(safe-area-inset-bottom))] ${
-          desktopMode ? "md:px-0 md:py-10 md:max-w-3xl" : ""
-        }`}
+        className={`grid px-4 pt-5 ${
+          isPwaApp ? "pb-[calc(76px+env(safe-area-inset-bottom))] " : "pb-10 "
+        }${desktopMode ? "md:px-0 md:py-10 md:max-w-3xl" : ""}`}
       >
         <EditorialHeading title="Live Help Desk" />
         <p className="text-sm leading-relaxed text-[#334155] dark:text-[#CBD5E1]">
@@ -963,9 +985,9 @@ function LiveChatPanel({
   if (!chat) {
     return (
       <div
-        className={`grid px-4 pt-5 pb-[calc(76px+env(safe-area-inset-bottom))] ${
-          desktopMode ? "md:px-0 md:py-10 md:max-w-3xl" : ""
-        }`}
+        className={`grid px-4 pt-5 ${
+          isPwaApp ? "pb-[calc(76px+env(safe-area-inset-bottom))] " : "pb-10 "
+        }${desktopMode ? "md:px-0 md:py-10 md:max-w-3xl" : ""}`}
       >
         <EditorialHeading title="Live Help Desk" />
 
@@ -1041,7 +1063,11 @@ function LiveChatPanel({
   const displayMessages = [welcomeMessage, ...chat.messages];
 
   return (
-    <div className="flex flex-1 min-h-0 flex-col bg-[#EEF3F8]">
+    <div
+      className={`flex flex-col bg-[#EEF3F8] ${
+        isPwaApp ? "flex-1 min-h-0" : "h-[600px] max-h-[70dvh]"
+      }`}
+    >
       <div className={desktopMode ? "px-4 pt-5 md:px-0 md:pt-8" : "px-4 pt-5"}>
         <EditorialHeading title="Live Help Desk" />
       </div>
@@ -1106,8 +1132,12 @@ function LiveChatPanel({
 
       {/* Single 1px solid #CBD5E1 top hairline above sticky input/emergency footer */}
       <div
-        className={`border-t border-[#CBD5E1] bg-[#FFFFFF] px-4 pt-2.5 pb-[calc(60px+env(safe-area-inset-bottom)+14px)] ${
-          desktopMode ? "md:border md:pb-4 md:mb-6" : ""
+        className={`border-t border-[#CBD5E1] bg-[#FFFFFF] px-4 pt-2.5 ${
+          isPwaApp
+            ? `pb-[calc(60px+env(safe-area-inset-bottom)+14px)] ${
+                desktopMode ? "md:border" : ""
+              }`
+            : "border border-[#CBD5E1] pb-4 mb-4"
         }`}
       >
         {error && (
@@ -1326,127 +1356,16 @@ function SetupCard({
   );
 }
 
-function ArrivalPlanCard({ role }: { role: UserRoleChoice }) {
-  const [method, setMethod] = useState<string>("Parent Drop-Off");
-  const [windowSlot, setWindowSlot] = useState<string>("8:00-8:30 AM");
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    try {
-      if (window.localStorage.getItem(ARRIVAL_PLAN_DONE_KEY) === "1") {
-        setSaved(true);
-      }
-    } catch {}
-  }, []);
-
-  async function submitPlan() {
-    setSaving(true);
-    setError(null);
-    try {
-      await api.submitArrivalPlan({
-        role,
-        arrivalMethod: method,
-        arrivalWindow: windowSlot,
-      });
-      setSaved(true);
-      hapticTick();
-      try {
-        window.localStorage.setItem(ARRIVAL_PLAN_DONE_KEY, "1");
-      } catch {}
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Could not save arrival plan.");
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return (
-    <section className="border-t border-b border-[#CBD5E1] bg-[#FFFFFF] px-4 py-4 dark:border-white/12 dark:bg-[#131C2E]">
-      <p className="text-[11px] font-bold uppercase tracking-wider text-[#226FA8] dark:text-[#FFD100]">
-        Check-In Capacity Plan
-      </p>
-      <h3 className="mt-1 text-base font-bold text-[#0F2439] dark:text-[#F8FAFC]">
-        Confirm your campus arrival plan
-      </h3>
-
-      {saved ? (
-        <div className="mt-3 flex items-center justify-between gap-2 text-xs font-bold text-[#0F2439] dark:text-[#F8FAFC]">
-          <span>✓ Arrival plan noted ({method} · {windowSlot})</span>
-          <button
-            type="button"
-            onClick={() => setSaved(false)}
-            className="text-[11px] underline text-[#64748B] dark:text-[#94A3B8]"
-          >
-            Update
-          </button>
-        </div>
-      ) : (
-        <div className="mt-3 grid gap-3">
-          <div className="grid grid-cols-3 border border-[#CBD5E1] dark:border-white/12 divide-x divide-[#CBD5E1] dark:divide-white/12">
-            {["School Bus", "Parent Drop-Off", "Student Parking"].map((opt) => (
-              <button
-                key={opt}
-                type="button"
-                onClick={() => setMethod(opt)}
-                className={`py-2 px-1 text-[11px] font-bold transition-colors ${
-                  method === opt
-                    ? "bg-[#226FA8] text-white"
-                    : "bg-[#EEF3F8] text-[#0F2439] dark:bg-[#0B1220] dark:text-[#CBD5E1]"
-                }`}
-              >
-                {opt}
-              </button>
-            ))}
-          </div>
-
-          <div className="grid grid-cols-3 border border-[#CBD5E1] dark:border-white/12 divide-x divide-[#CBD5E1] dark:divide-white/12">
-            {["7:30-8:00 AM", "8:00-8:30 AM", "After 8:30 AM"].map((opt) => (
-              <button
-                key={opt}
-                type="button"
-                onClick={() => setWindowSlot(opt)}
-                className={`py-2 px-1 text-[11px] font-bold tabular-nums transition-colors ${
-                  windowSlot === opt
-                    ? "bg-[#226FA8] text-white"
-                    : "bg-[#EEF3F8] text-[#0F2439] dark:bg-[#0B1220] dark:text-[#CBD5E1]"
-                }`}
-              >
-                {opt}
-              </button>
-            ))}
-          </div>
-
-          {error && <p className="text-xs font-bold text-[#B91C1C]">{error}</p>}
-
-          <button
-            type="button"
-            onClick={submitPlan}
-            disabled={saving}
-            className="w-full bg-[#FFD100] py-2.5 text-xs font-bold text-[#0F2439] disabled:opacity-40"
-          >
-            {saving ? "Saving..." : "Confirm Arrival Window"}
-          </button>
-        </div>
-      )}
-    </section>
-  );
-}
-
 function LivePageContent() {
   const searchParams = useSearchParams();
   const previewRequested = searchParams.get("preview") === "1";
   const pwaRequested = searchParams.get("pwa") === "1";
+  const sourcePwa = searchParams.get("source") === "pwa";
   const initialTab = searchParams.get("tab");
 
   const [activeTab, setActiveTab] = useState<LiveTab>(() =>
     initialTab === "updates" || initialTab === "guide" || initialTab === "help" ? initialTab : "home",
   );
-  const [offseasonTab, setOffseasonTab] = useState<OffseasonTab>(() =>
-    initialTab === "info" ? "info" : "home",
-  );
-  const [audienceRole, setAudienceRole] = useState<UserRoleChoice>("competitor");
   const [tabDir, setTabDir] = useState<"forward" | "back" | "none">("none");
   const [previewAuthed, setPreviewAuthed] = useState(false);
   const [previewChecked, setPreviewChecked] = useState(false);
@@ -1462,7 +1381,6 @@ function LivePageContent() {
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [installFallback, setInstallFallback] = useState(false);
   const [setupHidden, setSetupHidden] = useState(false);
-  const [copiedInfoEmail, setCopiedInfoEmail] = useState(false);
 
   // Live state via SWR (30s interval + focus/visibility/push revalidation)
   const [serverOffsetMs, setServerOffsetMs] = useState(0);
@@ -1519,10 +1437,6 @@ function LivePageContent() {
         setSetupHidden(window.localStorage.getItem(SETUP_HIDDEN_KEY) === "1");
         setSeenUpdateId(Number(window.localStorage.getItem(SEEN_UPDATE_KEY)) || 0);
         setSeenStaffMsgId(Number(window.localStorage.getItem(SEEN_CHAT_MSG_KEY)) || 0);
-        const savedRole = window.localStorage.getItem(AUDIENCE_ROLE_KEY);
-        if (savedRole === "competitor" || savedRole === "coach" || savedRole === "parent") {
-          setAudienceRole(savedRole);
-        }
       } catch {}
 
       const canPush = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
@@ -1654,31 +1568,6 @@ function LivePageContent() {
     return () => window.clearInterval(id);
   }, []);
 
-  async function selectAudienceRole(nextRole: UserRoleChoice) {
-    setAudienceRole(nextRole);
-    hapticTick();
-    try {
-      window.localStorage.setItem(AUDIENCE_ROLE_KEY, nextRole);
-    } catch {}
-    // Keep existing push subscription aligned with the chosen audience role
-    if (pushSubscribed && "serviceWorker" in navigator) {
-      try {
-        const reg = await navigator.serviceWorker.getRegistration("/live");
-        const existing = await reg?.pushManager?.getSubscription();
-        const json = existing?.toJSON();
-        if (json?.endpoint && json.keys?.p256dh && json.keys?.auth) {
-          await api.subscribePush({
-            endpoint: json.endpoint,
-            keys: { p256dh: json.keys.p256dh, auth: json.keys.auth },
-            role: "student",
-            audienceRole: nextRole,
-            topic_tournament: true,
-          });
-        }
-      } catch {}
-    }
-  }
-
   async function triggerInstall() {
     if (!installPrompt) {
       setInstallFallback(true);
@@ -1744,11 +1633,17 @@ function LivePageContent() {
         endpoint: json.endpoint,
         keys: { p256dh: json.keys.p256dh, auth: json.keys.auth },
         role: "student",
-        audienceRole,
+        audienceRole: "all",
         topic_tournament: true,
         topic_daily: false,
       });
       setPushSubscribed(true);
+      try {
+        const activeChatId = Number(window.localStorage.getItem(CHAT_ID_KEY));
+        if (activeChatId > 0) {
+          void api.attachChatPush(activeChatId, json.endpoint).catch(() => {});
+        }
+      } catch {}
       hapticTick();
     } catch (err) {
       const msg = err instanceof Error ? err.message : "";
@@ -1810,70 +1705,48 @@ function LivePageContent() {
     }
   }, [hasUnreadUpdates, hasUnreadHelp]);
 
-  if (previewRequested && !previewChecked) {
-    return null;
-  }
-
   const isLockedMode = tournamentMode !== "LIVE_DAY";
   const isPreview = previewRequested && previewAuthed && isLockedMode;
   const isPwaPreview = previewRequested && pwaRequested && previewAuthed;
+  const isPwaApp = isStandalone || sourcePwa || isPwaPreview;
   const showOffseasonShell = (isLockedMode && !isPreview) || (isPwaPreview && simForcePublicShell);
   const effectiveStandalone = isPwaPreview ? simStandalone : isStandalone;
+
+  useEffect(() => {
+    document.documentElement.dataset.lamtPwa = isPwaApp ? "1" : "0";
+    window.dispatchEvent(new Event("lamt:pwa-mode"));
+    return () => {
+      delete document.documentElement.dataset.lamtPwa;
+      window.dispatchEvent(new Event("lamt:pwa-mode"));
+    };
+  }, [isPwaApp]);
+
+  if (previewRequested && !previewChecked) {
+    return null;
+  }
 
   const visibleComps = getVisibleCompetitions(competitions);
   const activeEvent = visibleComps[0];
   const openRegs = visibleComps.filter((c) => c.registerEnabled && isValidRegisterUrl(c.registerUrl));
 
-  // Target countdown timestamp: strictly driven by Admin site_config or active competition date
-  const rawTargetTimestamp = siteConfig?.targetTimestamp?.trim()
-    ? siteConfig.targetTimestamp.trim()
-    : activeEvent?.date
-      ? activeEvent.date.includes("T")
-        ? activeEvent.date
-        : `${activeEvent.date}T08:00:00-08:00`
-      : "";
+  // Target countdown timestamp: keep /live and homepage synchronized to one exact source
+  const rawTargetTimestamp = normalizeEventTimestamp(
+    siteConfig?.targetTimestamp?.trim() || activeEvent?.date || "",
+  );
   const parsedTargetMs = rawTargetTimestamp ? Date.parse(rawTargetTimestamp) : Number.NaN;
   const hasValidTarget = Number.isFinite(parsedTargetMs) && parsedTargetMs > countdownNowMs + serverOffsetMs;
   const countdown = hasValidTarget
     ? getCountdownPartsFromMs(parsedTargetMs, countdownNowMs + serverOffsetMs)
     : null;
   const dynamicEventName =
-    siteConfig?.eventName?.trim() || activeEvent?.name?.trim() || "Los Angeles Math Tournament";
-  const dynamicDateLabel = activeEvent?.date
-    ? formatCompetitionDate(activeEvent.date)
-    : Number.isFinite(parsedTargetMs)
-      ? new Intl.DateTimeFormat("en-US", {
-          month: "long",
-          day: "numeric",
-          year: "numeric",
-          timeZone: "America/Los_Angeles",
-        }).format(new Date(parsedTargetMs))
-      : "";
-
-  async function handleCopyInfoEmail() {
-    await copyText("info@lamt.net");
-    setCopiedInfoEmail(true);
-    window.setTimeout(() => setCopiedInfoEmail(false), 1800);
-  }
+    siteConfig?.eventName?.trim() || activeEvent?.name?.trim() || "LAMT Gold 2027";
+  const dynamicDateLabel = formatCompetitionDate(rawTargetTimestamp);
 
   const desktopMode = !isPwaPreview;
 
-  const headerChrome = (
-    onLogoClick: () => void,
-    desktopNavItems: {
-      key: string;
-      label: string;
-      selected: boolean;
-      badge?: boolean;
-      onClick: () => void;
-    }[],
-  ) => (
+  const pwaHeaderChrome = (onLogoClick: () => void) => (
     <header className="sticky top-0 z-50 w-full bg-[#226FA8]">
-      <div
-        className={`mx-auto flex h-14 items-center justify-between px-4 ${
-          desktopMode ? "md:h-16 md:max-w-[1200px] md:px-8" : ""
-        }`}
-      >
+      <div className="mx-auto flex h-14 items-center justify-between px-4">
         <button
           type="button"
           onClick={onLogoClick}
@@ -1895,56 +1768,6 @@ function LivePageContent() {
             </span>
           </span>
         </button>
-
-        <div className="flex items-center gap-1 md:gap-2">
-          {desktopMode && (
-            <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-1 mr-2">
-              {desktopNavItems.map((item) => (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={item.onClick}
-                  aria-current={item.selected ? "page" : undefined}
-                  className={`relative px-3.5 py-2 text-xs font-extrabold uppercase tracking-[0.06em] transition-colors ${
-                    item.selected
-                      ? "bg-[#FFFFFF] text-[#226FA8]"
-                      : "text-white/85 hover:bg-white/10 hover:text-white"
-                  }`}
-                >
-                  <span className="relative inline-flex items-center gap-1.5">
-                    <span>{item.label}</span>
-                    {item.badge && (
-                      <span
-                        className={`h-[6px] w-[6px] ${
-                          item.selected ? "bg-[#226FA8]" : "bg-[#FFD100]"
-                        }`}
-                      />
-                    )}
-                  </span>
-                </button>
-              ))}
-              <Link
-                href="/"
-                className="ml-2 border border-white/35 px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-white/90 transition-colors hover:border-[#FFD100] hover:text-[#FFD100]"
-              >
-                Main Site
-              </Link>
-            </nav>
-          )}
-
-          <button
-            type="button"
-            onClick={toggleNotifications}
-            disabled={pushBusy}
-            aria-label={pushSubscribed ? "Turn off push alerts" : "Turn on push alerts"}
-            className="relative flex h-9 w-9 items-center justify-center text-white hover:bg-white/10"
-          >
-            <Bell size={19} strokeWidth={2} />
-            {pushSubscribed && (
-              <span className="absolute right-1.5 top-1.5 h-[6px] w-[6px] bg-[#FFD100]" />
-            )}
-          </button>
-        </div>
       </div>
     </header>
   );
@@ -1954,360 +1777,125 @@ function LivePageContent() {
     const heroHeadline =
       tournamentMode === "POST_EVENT"
         ? `${dynamicEventName} has concluded`
-        : "LAMT is currently offseason";
+        : dynamicEventName;
     const heroSubtitle =
       siteConfig?.offseasonSubtitle?.trim() ||
       (dynamicDateLabel
         ? `Come back on ${dynamicDateLabel} for live schedules, campus maps, and real-time tournament updates.`
         : "Check back when tournament dates are announced for live schedules, campus maps, and real-time tournament updates.");
 
-    const offseasonNavTabs: { key: OffseasonTab; label: string; icon: React.ReactNode }[] = [
-      { key: "home", label: "HOME", icon: <Home size={19} strokeWidth={2} /> },
-      { key: "info", label: "INFO", icon: <Info size={19} strokeWidth={2} /> },
-    ];
+    const offseasonStage = (
+      <section
+        className={`relative flex flex-1 flex-col items-start justify-center overflow-hidden bg-[var(--ucla-blue)] text-left text-white ${
+          isPwaApp
+            ? "px-5 py-10"
+            : "min-h-[calc(100svh-5rem)] min-[901px]:min-h-[calc(100svh-7.875rem)] px-5 py-12 sm:px-8 md:px-16"
+        }`}
+      >
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-end pr-[2%] select-none">
+          <Image
+            src="/LAMTBear.png"
+            alt=""
+            width={700}
+            height={700}
+            priority
+            className={
+              isPwaPreview
+                ? "h-auto w-[280px] max-w-[85%] object-contain opacity-[0.18]"
+                : "h-auto w-[clamp(300px,48vw,780px)] max-w-[90vw] max-h-full object-contain opacity-[0.18]"
+            }
+          />
+        </div>
 
-    const roleCopy: Record<UserRoleChoice, { heading: string; items: { label: string; desc: string; href: string; external?: boolean }[] }> = {
-      competitor: {
-        heading: "Competitor Resources",
-        items: [
-          { label: "Official Rules", desc: "Individual rounds, team round & Guts format", href: "/rules" },
-          { label: "2026 Exam Archive", desc: "Problems, solutions, and final standings", href: "/archive" },
-          { label: "Permitted Materials", desc: "Allowed writing tools & no-calculator policy", href: "/rules" },
-        ],
-      },
-      coach: {
-        heading: "Coach Resources",
-        items: [
-          { label: "Registration & Deadlines", desc: "Roster setup, waivers, and ContestDojo policies", href: "/faq" },
-          { label: "ContestDojo Information", desc: "Managing team entries and accommodations", href: "/faq" },
-          { label: "Email Staff (info@lamt.net)", desc: "Direct outreach to tournament directors", href: "mailto:info@lamt.net", external: true },
-        ],
-      },
-      parent: {
-        heading: "Parent & Guest Guide",
-        items: [
-          { label: "Parking Structure 2 & Drop-Off", desc: "Westholme Ave & Hilgard Ave directions", href: buildVenueMapsUrl(CAMPUS_VENUES[2], isIos), external: true },
-          { label: "Lunch & Day-of Info", desc: "Competitor meals, dietary notes & campus details", href: "/faq" },
-          { label: "UCPD Emergency (310-825-4321)", desc: "24/7 campus police dispatch", href: "tel:3108254321", external: true },
-        ],
-      },
-    };
-
-    const currentRoleSection = roleCopy[audienceRole];
-
-    return (
-      <div className="live-pwa-root min-h-[100dvh] w-full bg-[#EEF3F8]">
-        {isPwaPreview && (
-          <div className="mx-auto w-full max-w-[440px] border-x border-b border-[#CBD5E1] bg-[#FFD100] px-4 py-2 text-xs font-bold text-[#0F2439] flex items-center justify-between gap-2">
-            <span>Previewing Public Offseason ({tournamentMode})</span>
-            <button
-              type="button"
-              onClick={() => setSimForcePublicShell(false)}
-              className="bg-[#0F2439] px-2.5 py-1 text-[11px] font-bold text-white"
-            >
-              Switch to Live Day
-            </button>
-          </div>
-        )}
-
-        <div
-          className={
-            desktopMode
-              ? "flex min-h-[100dvh] w-full flex-col bg-[#EEF3F8]"
-              : "mx-auto flex min-h-[100dvh] w-full max-w-[440px] flex-col bg-[#EEF3F8] border-x border-[#CBD5E1]"
-          }
-        >
-          {headerChrome(
-            () => setOffseasonTab("home"),
-            offseasonNavTabs.map((item) => ({
-              key: item.key,
-              label: item.label,
-              selected: offseasonTab === item.key,
-              onClick: () => {
-                hapticTick();
-                setOffseasonTab(item.key);
-              },
-            })),
-          )}
-
-          {offseasonTab === "home" && (
-            <div key="offseason-home" className="live-tab-panel--forward flex-1">
-              {/* Full-bleed Offseason Hero matching lamt.net */}
-              <section className="relative overflow-hidden bg-[#226FA8] text-white">
-                <div
-                  className={`relative mx-auto px-5 pt-7 pb-8 ${
-                    desktopMode ? "max-w-[1200px] md:px-8 md:py-12" : ""
-                  }`}
-                >
-                  <div className="pointer-events-none absolute -bottom-2 right-2 md:right-8 opacity-[0.12]">
-                    <Image src="/LAMTBear.png" alt="" width={180} height={140} className="h-32 md:h-40 w-auto object-contain" />
-                  </div>
-
-                  <div className="relative z-10 max-w-2xl">
-                    <h1 className="text-[26px] md:text-4xl font-bold leading-tight tracking-tight text-white">
-                      {heroHeadline}
-                    </h1>
-                    <div className="mt-3 mb-3 h-[3px] w-[28px] bg-[#FFD100]" />
-
-                    {countdown && !countdown.passed && (
-                      <div className="mb-3">
-                        <p className="text-xs font-semibold uppercase tracking-wider text-white/85">
-                          {dynamicEventName} starts in
-                        </p>
-                        <p className="mt-1 text-xl md:text-2xl font-bold tabular-nums text-[#FFD100]">
-                          {countdown.days}d · {String(countdown.hours).padStart(2, "0")}h ·{" "}
-                          {String(countdown.minutes).padStart(2, "0")}m ·{" "}
-                          {String(countdown.seconds).padStart(2, "0")}s
-                        </p>
-                      </div>
-                    )}
-
-                    <p className="text-sm md:text-base leading-relaxed text-white/90">{heroSubtitle}</p>
-
-                    {openRegs.length > 0 && (
-                      <div className="mt-4 flex flex-wrap gap-2">
-                        {openRegs.map((comp) => (
-                          <a
-                            key={comp.id}
-                            href={comp.registerUrl}
-                            target={comp.registerUrl.startsWith("/") ? undefined : "_blank"}
-                            rel={comp.registerUrl.startsWith("/") ? undefined : "noreferrer"}
-                            className="bg-[#FFD100] px-4 py-2.5 text-xs font-bold text-[#0F2439]"
-                          >
-                            {comp.name ? `Register for ${comp.name}` : "Register"}
-                          </a>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </section>
-
-              {/* Editorial Canvas Below Hero */}
-              <div
-                className={`mx-auto w-full px-4 pt-5 pb-24 grid gap-5 ${
-                  desktopMode
-                    ? "max-w-[1200px] md:grid-cols-12 md:items-start md:gap-8 md:px-8 md:py-10"
-                    : ""
-                }`}
-              >
-                {/* Zero-Auth Role Selector */}
-                <div className={desktopMode ? "md:col-start-1 md:col-span-7" : ""}>
-                  <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
-                    Select your role
-                  </p>
-                  <div className="grid grid-cols-3 border border-[#CBD5E1] bg-[#FFFFFF] divide-x divide-[#CBD5E1]">
-                    {(
-                      [
-                        { key: "competitor", label: "Competitor" },
-                        { key: "coach", label: "Coach" },
-                        { key: "parent", label: "Parent" },
-                      ] as const
-                    ).map((opt) => {
-                      const active = audienceRole === opt.key;
-                      return (
-                        <button
-                          key={opt.key}
-                          type="button"
-                          onClick={() => selectAudienceRole(opt.key)}
-                          className={`py-2.5 text-xs font-bold transition-colors ${
-                            active
-                              ? "bg-[#226FA8] text-white"
-                              : "text-[#0F2439] hover:bg-[#EEF3F8]"
-                          }`}
-                        >
-                          {opt.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* 3-Step Alert Setup Checklist */}
-                {!setupHidden && (
-                  <div
-                    className={
-                      desktopMode
-                        ? "md:col-start-8 md:col-span-5 md:row-start-1 md:row-span-2 md:border-x md:border-[#CBD5E1]"
-                        : ""
-                    }
-                  >
-                    <SetupCard
-                      isStandalone={effectiveStandalone}
-                      canInstall={Boolean(installPrompt)}
-                      installFallback={installFallback}
-                      isIos={isIos}
-                      pushSupported={pushSupported}
-                      pushSubscribed={pushSubscribed}
-                      pushBusy={pushBusy}
-                      pushNotice={pushNotice}
-                      onInstall={triggerInstall}
-                      onTogglePush={toggleNotifications}
-                      onDismiss={dismissSetup}
-                    />
-                  </div>
-                )}
-
-                <div
-                  className={`grid gap-5 ${
-                    desktopMode ? "md:col-start-1 md:col-span-7" : ""
-                  }`}
-                >
-                  {/* Dynamic .ics CTA shown ONLY when a target date is set in Admin */}
-                  {hasValidTarget && (
-                    <a
-                      href={CALENDAR_ICS_URL}
-                      download
-                      className="flex w-full items-center justify-center gap-2 bg-[#FFD100] px-4 py-3 text-xs font-bold uppercase tracking-wider text-[#0F2439]"
-                    >
-                      <Calendar size={16} strokeWidth={2} />
-                      <span>
-                        Add {dynamicDateLabel || dynamicEventName} to Calendar (.ics)
-                      </span>
-                    </a>
-                  )}
-
-                  {/* Final-Week Arrival Plan Card (toggled by Admin site_config) */}
-                  {siteConfig?.showArrivalPrompt && <ArrivalPlanCard role={audienceRole} />}
-
-                  {/* Role-Filtered Editorial Links */}
-                  <section>
-                    <h2 className="inline-block border-b-2 border-[#FFD100] pb-1 text-sm font-bold uppercase tracking-wider text-[#0F2439]">
-                      {currentRoleSection.heading}
-                    </h2>
-                    <div className="mt-2 divide-y divide-[#CBD5E1] border-t border-b border-[#CBD5E1]">
-                      {currentRoleSection.items.map((item) =>
-                        item.external ? (
-                          <a
-                            key={item.label}
-                            href={item.href}
-                            target={item.href.startsWith("http") ? "_blank" : undefined}
-                            rel={item.href.startsWith("http") ? "noopener noreferrer" : undefined}
-                            className="flex items-center justify-between gap-3 py-3.5"
-                          >
-                            <div>
-                              <p className="text-sm font-bold text-[#0F2439]">{item.label}</p>
-                              <p className="mt-0.5 text-xs text-[#64748B]">{item.desc}</p>
-                            </div>
-                            <span aria-hidden="true" className="text-sm font-bold text-[#226FA8]">→</span>
-                          </a>
-                        ) : (
-                          <Link key={item.label} href={item.href} className="flex items-center justify-between gap-3 py-3.5">
-                            <div>
-                              <p className="text-sm font-bold text-[#0F2439]">{item.label}</p>
-                              <p className="mt-0.5 text-xs text-[#64748B]">{item.desc}</p>
-                            </div>
-                            <span aria-hidden="true" className="text-sm font-bold text-[#226FA8]">→</span>
-                          </Link>
-                        ),
-                      )}
-                    </div>
-                  </section>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {offseasonTab === "info" && (
-            <div
-              key="offseason-info"
-              className={`live-tab-panel--forward mx-auto w-full flex-1 px-4 pt-5 pb-24 ${
-                desktopMode ? "max-w-[1200px] md:px-8 md:py-10" : ""
+        <div className={`relative z-10 w-full ${isPwaPreview ? "" : "mx-auto max-w-[1600px]"}`}>
+          <div className="max-w-2xl">
+            <h1
+              className={`font-bold leading-tight tracking-tight text-white ${
+                isPwaPreview ? "text-[28px]" : "text-3xl sm:text-5xl"
               }`}
             >
-              <div className={desktopMode ? "max-w-3xl" : ""}>
-                <EditorialHeading title="Tournament Info" />
+              {heroHeadline}
+            </h1>
+            <div className={`mt-4 mb-5 h-[4px] bg-[#FFD100] ${isPwaPreview ? "w-10" : "w-12"}`} />
 
-              <div className="grid divide-y divide-[#CBD5E1] border-b border-[#CBD5E1] dark:divide-white/12 dark:border-white/12">
-                <section className="pb-4">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#226FA8] dark:text-[#FFD100]">
-                    Overview
-                  </p>
-                  <h2 className="mt-1 text-base font-bold text-[#0F2439] dark:text-[#F8FAFC]">
-                    {dynamicEventName}
-                  </h2>
-                  {dynamicDateLabel && (
-                    <p className="mt-1 text-sm font-bold text-[#226FA8] dark:text-[#FFD100]">
-                      {dynamicDateLabel} · UCLA Campus
-                    </p>
-                  )}
-                  <p className="mt-1.5 text-sm leading-relaxed text-[#334155] dark:text-[#CBD5E1]">
-                    Hosted on the UCLA campus across Dodd Hall and Dickson Court North, with visitor drop-off at Parking Structure 2.
-                  </p>
-                </section>
-
-                <section className="py-4">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#226FA8] dark:text-[#FFD100]">
-                    Contact Staff
-                  </p>
-                  <p className="mt-1 text-base font-bold text-[#0F2439] dark:text-[#F8FAFC]">info@lamt.net</p>
-                  <div className="mt-3 flex flex-wrap gap-2.5">
-                    <a
-                      href="mailto:info@lamt.net"
-                      className="bg-[#FFD100] px-4 py-2.5 text-xs font-bold text-[#0F2439]"
-                    >
-                      Email info@lamt.net
-                    </a>
-                    <button
-                      type="button"
-                      onClick={handleCopyInfoEmail}
-                      className="border border-[#CBD5E1] bg-[#FFFFFF] px-4 py-2.5 text-xs font-bold text-[#0F2439] dark:border-white/12 dark:bg-[#131C2E] dark:text-[#F8FAFC]"
-                    >
-                      {copiedInfoEmail ? "Copied!" : "Copy Address"}
-                    </button>
-                  </div>
-                </section>
-
-                <Link href="/rules" className="flex items-center justify-between py-3.5 text-sm font-bold text-[#0F2439] dark:text-[#F8FAFC]">
-                  <span>Competition Rules</span>
-                  <span aria-hidden="true">→</span>
-                </Link>
-                <Link href="/faq" className="flex items-center justify-between py-3.5 text-sm font-bold text-[#0F2439] dark:text-[#F8FAFC]">
-                  <span>FAQ &amp; Registration</span>
-                  <span aria-hidden="true">→</span>
-                </Link>
-                <Link href="/archive" className="flex items-center justify-between py-3.5 text-sm font-bold text-[#0F2439] dark:text-[#F8FAFC]">
-                  <span>Past Exams &amp; Archive</span>
-                  <span aria-hidden="true">→</span>
-                </Link>
+            {countdown && !countdown.passed && (
+              <div className="mb-4">
+                <p className="text-xs sm:text-sm font-bold uppercase tracking-wider text-white/85">
+                  {dynamicEventName} starts in
+                </p>
+                <p
+                  className={`mt-1.5 font-bold tabular-nums text-[#FFD100] ${
+                    isPwaPreview ? "text-xl" : "text-2xl sm:text-3xl"
+                  }`}
+                >
+                  {countdown.days}d · {String(countdown.hours).padStart(2, "0")}h ·{" "}
+                  {String(countdown.minutes).padStart(2, "0")}m ·{" "}
+                  {String(countdown.seconds).padStart(2, "0")}s
+                </p>
               </div>
+            )}
+
+            <p
+              className={`leading-relaxed text-white/90 ${
+                isPwaPreview ? "text-sm" : "text-base sm:text-lg"
+              }`}
+            >
+              {heroSubtitle}
+            </p>
+
+            {openRegs.length > 0 && (
+              <div className="mt-6 flex flex-wrap gap-3">
+                {openRegs.map((comp) => (
+                  <a
+                    key={comp.id}
+                    href={comp.registerUrl}
+                    target={comp.registerUrl.startsWith("/") ? undefined : "_blank"}
+                    rel={comp.registerUrl.startsWith("/") ? undefined : "noreferrer"}
+                    className="bg-[#FFD100] px-5 py-3 text-sm font-extrabold text-[#0F2439]"
+                  >
+                    {comp.name ? `Register for ${comp.name}` : "Register"}
+                  </a>
+                ))}
               </div>
+            )}
+          </div>
+        </div>
+      </section>
+    );
+
+    if (isPwaApp) {
+      return (
+        <div className="live-pwa-root min-h-[100dvh] w-full bg-[var(--ucla-blue)]">
+          {isPwaPreview && (
+            <div className="mx-auto w-full max-w-[440px] border-x border-b border-[#CBD5E1] bg-[#FFD100] px-4 py-2 text-xs font-bold text-[#0F2439] flex items-center justify-between gap-2">
+              <span>Previewing Public Offseason ({tournamentMode})</span>
+              <button
+                type="button"
+                onClick={() => setSimForcePublicShell(false)}
+                className="bg-[#0F2439] px-2.5 py-1 text-[11px] font-bold text-white"
+              >
+                Switch to Live Day
+              </button>
             </div>
           )}
 
-          {/* Fixed Bottom 2-Tab Bar (hidden on laptop/desktop unless simulating ?pwa=1) */}
-          <nav
-            aria-label="Offseason navigation"
-            className={`fixed bottom-0 inset-x-0 z-50 border-t border-[#CBD5E1] bg-[#226FA8] pb-[env(safe-area-inset-bottom)] after:content-[''] after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-[120px] after:bg-[#226FA8] ${
-              isPwaPreview ? "mx-auto w-full max-w-[440px]" : "w-full md:hidden"
-            }`}
+          <div
+            className={
+              isPwaPreview
+                ? "mx-auto flex min-h-[100dvh] w-full max-w-[440px] flex-col border-x border-[#CBD5E1] bg-[var(--ucla-blue)]"
+                : "flex min-h-[100dvh] w-full flex-col bg-[var(--ucla-blue)]"
+            }
           >
-            <div className="grid h-[60px] grid-cols-2">
-              {offseasonNavTabs.map((item) => {
-                const selected = offseasonTab === item.key;
-                return (
-                  <button
-                    key={item.key}
-                    type="button"
-                    onClick={() => {
-                      hapticTick();
-                      setOffseasonTab(item.key);
-                    }}
-                    aria-current={selected ? "page" : undefined}
-                    className={`relative flex h-full flex-col items-center justify-end gap-1 pb-2 text-[11px] uppercase tracking-[0.06em] transition-colors ${
-                      selected
-                        ? "bg-[#FFFFFF] font-bold text-[#226FA8] dark:bg-[#F8FAFC] dark:text-[#0F2439]"
-                        : "font-medium text-white/[0.75] hover:text-white"
-                    }`}
-                  >
-                    {item.icon}
-                    <span>{item.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </nav>
+            {pwaHeaderChrome(() => {})}
+            {offseasonStage}
+          </div>
         </div>
+      );
+    }
+
+    return (
+      <div className="live-pwa-root w-full bg-[var(--ucla-blue)]">
+        {offseasonStage}
       </div>
     );
   }
@@ -2332,8 +1920,8 @@ function LivePageContent() {
 
   return (
     <div
-      className={`live-pwa-root w-full bg-[#EEF3F8] dark:bg-[#0B1220] ${
-        activeTab === "help" ? "flex flex-col h-[100dvh] overflow-hidden" : "min-h-[100dvh]"
+      className={`live-pwa-root w-full bg-[#EEF3F8] ${
+        activeTab === "help" && isPwaApp ? "flex flex-col h-[100dvh] overflow-hidden" : "min-h-[100dvh]"
       }`}
     >
       {isPwaPreview && (
@@ -2384,17 +1972,40 @@ function LivePageContent() {
           isPwaPreview
             ? "mx-auto flex w-full max-w-[440px] flex-col border-x border-[#CBD5E1] bg-[#EEF3F8]"
             : "flex w-full flex-col bg-[#EEF3F8]"
-        } ${activeTab === "help" ? "flex-1 min-h-0" : "min-h-[100dvh]"}`}
+        } ${activeTab === "help" && isPwaApp ? "flex-1 min-h-0" : "min-h-[100dvh]"}`}
       >
-        {headerChrome(
-          () => switchTab("home"),
-          liveNavTabs.map((item) => ({
-            key: item.key,
-            label: item.label,
-            selected: activeTab === item.key,
-            badge: item.badge,
-            onClick: () => switchTab(item.key),
-          })),
+        {isPwaApp ? (
+          pwaHeaderChrome(() => switchTab("home"))
+        ) : (
+          <div className="w-full border-b border-[#CBD5E1] bg-[#FFFFFF]">
+            <div className="mx-auto flex w-full max-w-[1200px] flex-wrap items-center justify-between gap-2 px-4 py-2.5 md:px-8">
+              <nav aria-label="Tournament Day sections" className="flex flex-wrap items-center gap-1.5">
+                {liveNavTabs.map((item) => {
+                  const selected = activeTab === item.key;
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      onClick={() => switchTab(item.key)}
+                      aria-current={selected ? "page" : undefined}
+                      className={`relative px-3.5 py-2 text-xs font-extrabold uppercase tracking-[0.06em] transition-colors ${
+                        selected
+                          ? "bg-[#226FA8] text-white"
+                          : "text-[#0F2439] hover:bg-[#EEF3F8]"
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-1.5">
+                        <span>{item.label}</span>
+                        {item.badge && (
+                          <span className={`h-[6px] w-[6px] ${selected ? "bg-[#FFD100]" : "bg-[#B91C1C]"}`} />
+                        )}
+                      </span>
+                    </button>
+                  );
+                })}
+              </nav>
+            </div>
+          </div>
         )}
 
         <main
@@ -2404,8 +2015,8 @@ function LivePageContent() {
                 ? "mx-auto w-full max-w-4xl flex-1 min-h-0 flex flex-col p-0 md:px-8"
                 : "flex-1 min-h-0 flex flex-col p-0"
               : desktopMode
-                ? "mx-auto w-full max-w-[1200px] flex-1 px-4 pt-5 pb-24 md:px-8 md:py-10"
-                : "flex-1 px-4 pt-5 pb-24"
+                ? `mx-auto w-full max-w-[1200px] flex-1 px-4 pt-5 ${isPwaApp ? "pb-24 md:pb-24" : "pb-12 md:pb-10"} md:px-8 md:pt-10`
+                : `flex-1 px-4 pt-5 ${isPwaApp ? "pb-24" : "pb-12"}`
           }
         >
           {!online && (
@@ -2527,9 +2138,9 @@ function LivePageContent() {
               <UpdatesFeed
                 updates={updates}
                 loading={!liveState && liveLoading}
-                pushSupported={pushSupported}
                 pushSubscribed={pushSubscribed}
                 pushBusy={pushBusy}
+                pushNotice={pushNotice}
                 onTogglePush={toggleNotifications}
                 desktopMode={desktopMode}
               />
@@ -2547,6 +2158,7 @@ function LivePageContent() {
               active={activeTab === "help"}
               liveDayActive={tournamentMode === "LIVE_DAY" || isPreview}
               desktopMode={desktopMode}
+              isPwaApp={isPwaApp}
               onStaffMessage={(id) => {
                 setLatestStaffMsgId((prev) => Math.max(prev, id));
                 if (activeTab === "help") {
@@ -2560,44 +2172,46 @@ function LivePageContent() {
           </div>
         </main>
 
-        {/* Fixed 4-Tab Editorial Bottom Nav Bar (mobile & ?pwa=1 preview only) */}
-        <nav
-          aria-label="Live tournament navigation"
-          className={`fixed bottom-0 inset-x-0 z-50 border-t border-[#CBD5E1] bg-[#226FA8] pb-[env(safe-area-inset-bottom)] after:content-[''] after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-[120px] after:bg-[#226FA8] ${
-            isPwaPreview ? "mx-auto w-full max-w-[440px]" : "w-full md:hidden"
-          }`}
-        >
-          <div className="grid h-[60px] grid-cols-4">
-            {liveNavTabs.map((item) => {
-              const selected = activeTab === item.key;
-              return (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => switchTab(item.key)}
-                  aria-current={selected ? "page" : undefined}
-                  className={`relative flex h-full flex-col items-center justify-end gap-1 pb-2 text-[11px] uppercase tracking-[0.06em] transition-colors ${
-                    selected
-                      ? "bg-[#FFFFFF] font-bold text-[#226FA8] dark:bg-[#F8FAFC] dark:text-[#0F2439]"
-                      : "font-medium text-white/[0.75] hover:text-white"
-                  }`}
-                >
-                  <span className="relative">
-                    {item.icon}
-                    {item.badge && (
-                      <span
-                        className={`absolute -right-1.5 -top-1 h-[6px] w-[6px] ${
-                          selected ? "bg-[#226FA8] dark:bg-[#0F2439]" : "bg-[#FFD100]"
-                        }`}
-                      />
-                    )}
-                  </span>
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </nav>
+        {/* Fixed 4-Tab Editorial Bottom Nav Bar (standalone PWA / ?pwa=1 only) */}
+        {isPwaApp && (
+          <nav
+            aria-label="Live tournament navigation"
+            className={`fixed bottom-0 inset-x-0 z-50 border-t border-[#CBD5E1] bg-[#226FA8] after:content-[''] after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-[120px] after:bg-[#226FA8] ${
+              isPwaPreview ? "mx-auto w-full max-w-[440px]" : "w-full"
+            }`}
+          >
+            <div className="grid grid-cols-4">
+              {liveNavTabs.map((item) => {
+                const selected = activeTab === item.key;
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => switchTab(item.key)}
+                    aria-current={selected ? "page" : undefined}
+                    className={`relative flex h-[calc(60px+env(safe-area-inset-bottom))] flex-col items-center justify-end gap-1 pt-2 pb-[calc(8px+env(safe-area-inset-bottom))] text-[11px] uppercase tracking-[0.06em] transition-colors ${
+                      selected
+                        ? "bg-[#FFFFFF] font-bold text-[#226FA8] after:content-[''] after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-[120px] after:bg-[#FFFFFF]"
+                        : "font-medium text-white/[0.75] hover:text-white"
+                    }`}
+                  >
+                    <span className="relative">
+                      {item.icon}
+                      {item.badge && (
+                        <span
+                          className={`absolute -right-1.5 -top-1 h-[6px] w-[6px] ${
+                            selected ? "bg-[#226FA8]" : "bg-[#FFD100]"
+                          }`}
+                        />
+                      )}
+                    </span>
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </nav>
+        )}
       </div>
     </div>
   );

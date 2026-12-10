@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import Image from "next/image";
 import { BellIcon, CalendarIcon, ChatBubbleIcon, PaperPlaneIcon, TrashIcon } from "@radix-ui/react-icons";
-import type { ScheduleItem, Update, LiveChat as LiveChatType, User, TournamentMode, AudienceRole } from "../live/types";
+import type { ScheduleItem, Update, LiveChat as LiveChatType, User, TournamentMode } from "../live/types";
 import { api, ApiError, type AdminTelemetry } from "../lib/api";
 import { hasProfanity } from "../lib/profanity";
 import {
@@ -107,19 +107,17 @@ function LoginScreen({ onLogin }: { onLogin: (user: { id: number; name: string; 
 function AnnouncementsTab({
   updates,
   studentPushSubscribers,
-  studentPushByRole,
   onBroadcast,
   onDelete,
   onEdit,
 }: {
   updates: Update[];
   studentPushSubscribers: number;
-  studentPushByRole?: { competitor: number; coach: number; parent: number; all: number };
   onBroadcast: (payload: {
     title?: string;
     body: string;
     severity: "standard" | "schedule_change" | "urgent";
-    audienceRole: AudienceRole;
+    audienceRole?: "all";
     sendPush: boolean;
   }) => Promise<void>;
   onDelete: (id: number) => Promise<void>;
@@ -128,7 +126,6 @@ function AnnouncementsTab({
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [severity, setSeverity] = useState<"standard" | "schedule_change" | "urgent">("standard");
-  const [audienceRole, setAudienceRole] = useState<AudienceRole>("all");
   const [notifyOnPost, setNotifyOnPost] = useState(true);
   const [confirmArm, setConfirmArm] = useState(false);
   const [holdProgress, setHoldProgress] = useState(0);
@@ -141,11 +138,6 @@ function AnnouncementsTab({
   const [editBody, setEditBody] = useState("");
   const [notifyOnEdit, setNotifyOnEdit] = useState(false);
   const [editPending, setEditPending] = useState(false);
-
-  const targetSubscriberCount =
-    audienceRole === "all"
-      ? studentPushSubscribers
-      : (studentPushByRole?.[audienceRole] ?? 0);
 
   async function executeBroadcast() {
     if (!body.trim()) return;
@@ -161,18 +153,17 @@ function AnnouncementsTab({
         title: title.trim() || undefined,
         body: body.trim(),
         severity,
-        audienceRole,
+        audienceRole: "all",
         sendPush: notifyOnPost,
       });
       setTitle("");
       setBody("");
       setSeverity("standard");
-      setAudienceRole("all");
       setConfirmArm(false);
       setHoldProgress(0);
       setBroadcastFeedback(
         notifyOnPost
-          ? `Broadcast posted & dispatched to ${targetSubscriberCount} ${audienceRole === "all" ? "student" : audienceRole} subscriber(s).`
+          ? `Broadcast posted & dispatched to ${studentPushSubscribers} Live subscriber(s).`
           : "Update posted silently to Live Updates.",
       );
       window.setTimeout(() => setBroadcastFeedback(null), 4000);
@@ -309,33 +300,6 @@ function AnnouncementsTab({
             ))}
           </div>
 
-          <div className="grid grid-cols-4 gap-2">
-            {(
-              [
-                { key: "all", label: `All (${studentPushSubscribers})` },
-                { key: "competitor", label: `Competitors (${studentPushByRole?.competitor ?? 0})` },
-                { key: "coach", label: `Coaches (${studentPushByRole?.coach ?? 0})` },
-                { key: "parent", label: `Parents (${studentPushByRole?.parent ?? 0})` },
-              ] as const
-            ).map((opt) => (
-              <button
-                key={opt.key}
-                type="button"
-                onClick={() => {
-                  setAudienceRole(opt.key);
-                  setConfirmArm(false);
-                }}
-                className={`min-h-[40px] border-2 px-2 py-1.5 text-[11px] font-extrabold uppercase tracking-wider transition-colors ${
-                  audienceRole === opt.key
-                    ? "border-[#0F2439] bg-[#0F2439] text-[#FFD100] dark:border-[#FFD100]"
-                    : "border-[var(--color-border)] text-[var(--color-text-secondary)] hover:border-[var(--ucla-gold)]"
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-
           <input
             className="lamt-input"
             value={title}
@@ -382,7 +346,7 @@ function AnnouncementsTab({
               }}
               className="h-4 w-4 accent-[#FFD100]"
             />
-            Send Web Push Notification ({targetSubscriberCount} device{targetSubscriberCount === 1 ? "" : "s"})
+            Send Web Push Notification ({studentPushSubscribers} device{studentPushSubscribers === 1 ? "" : "s"})
           </label>
 
           {error && <p className="text-sm font-bold text-[#B33A2B]">{error}</p>}
@@ -395,7 +359,7 @@ function AnnouncementsTab({
           {confirmArm && notifyOnPost ? (
             <div className="flex flex-wrap items-center gap-3 border-2 border-[var(--ucla-gold)] bg-[var(--ucla-gold)]/15 p-3">
               <span className="text-xs sm:text-sm font-extrabold text-[var(--color-text)]">
-                Confirm live push to {targetSubscriberCount} device{targetSubscriberCount === 1 ? "" : "s"} ({audienceRole})?
+                Confirm live push to {studentPushSubscribers} device{studentPushSubscribers === 1 ? "" : "s"}?
               </span>
               <div className="flex flex-wrap gap-2">
                 <button
@@ -1481,7 +1445,7 @@ function SettingsTab({
         <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
           <div className="border-2 border-[var(--color-border)] bg-[var(--color-surface)] p-3.5">
             <p className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--color-text-muted)]">
-              Student Push
+              Live Subscribers
             </p>
             <p className="mt-1 text-2xl font-extrabold tabular-nums text-[var(--ucla-blue)] dark:text-[var(--ucla-gold)]">
               {telemetry.studentPushSubscribers}
@@ -1510,32 +1474,6 @@ function SettingsTab({
             <p className="mt-1.5 text-sm font-extrabold uppercase tracking-wider text-[var(--ucla-blue)] dark:text-[var(--ucla-gold)]">
               {tournamentMode}
             </p>
-          </div>
-
-          <div className="col-span-2 border-2 border-[var(--color-border)] bg-[var(--color-surface)] p-3.5">
-            <p className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--color-text-muted)]">
-              Push Subscribers by Role
-            </p>
-            <div className="mt-2 flex flex-wrap gap-4 text-xs font-extrabold tabular-nums text-[var(--color-text)]">
-              <span>Competitors: {telemetry.studentPushByRole?.competitor ?? 0}</span>
-              <span>Coaches: {telemetry.studentPushByRole?.coach ?? 0}</span>
-              <span>Parents: {telemetry.studentPushByRole?.parent ?? 0}</span>
-            </div>
-          </div>
-
-          <div className="col-span-2 border-2 border-[var(--color-border)] bg-[var(--color-surface)] p-3.5">
-            <p className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--color-text-muted)]">
-              Arrival Plans ({telemetry.arrivalPlanBreakdown?.total ?? 0})
-            </p>
-            <div className="mt-2 flex flex-wrap gap-3 text-xs font-bold text-[var(--color-text-secondary)]">
-              {Object.entries(telemetry.arrivalPlanBreakdown?.byMethod ?? {}).length === 0 ? (
-                <span>No arrival confirmations recorded yet.</span>
-              ) : (
-                Object.entries(telemetry.arrivalPlanBreakdown?.byMethod ?? {}).map(([k, v]) => (
-                  <span key={k}>{k}: <strong className="text-[var(--color-text)]">{v}</strong></span>
-                ))
-              )}
-            </div>
           </div>
         </div>
       )}
@@ -2344,8 +2282,10 @@ export default function AdminPage() {
 
     const ua = navigator.userAgent || "";
     setAdminIsIos(/iPad|iPhone|iPod/.test(ua));
+    const fromPwa = new URLSearchParams(window.location.search).get("source") === "pwa";
     setAdminStandalone(
-      window.matchMedia("(display-mode: standalone)").matches ||
+      fromPwa ||
+        window.matchMedia("(display-mode: standalone)").matches ||
         Boolean((navigator as { standalone?: boolean }).standalone),
     );
     const canPush = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
@@ -2629,7 +2569,6 @@ export default function AdminPage() {
           <AnnouncementsTab
             updates={updates}
             studentPushSubscribers={telemetry?.studentPushSubscribers ?? 0}
-            studentPushByRole={telemetry?.studentPushByRole}
             onBroadcast={async (payload) => {
               await api.broadcastPush(payload);
               await reload();
@@ -2733,7 +2672,7 @@ export default function AdminPage() {
       {currentUser?.role === "admin" && (
         <nav
           aria-label="Mobile admin operations"
-          className="fixed inset-x-0 bottom-0 z-50 border-t-2 border-[#0F2439] bg-[#0F2439] text-white dark:border-[var(--color-border)] dark:bg-[#000000] md:hidden pb-[env(safe-area-inset-bottom)]"
+          className="fixed inset-x-0 bottom-0 z-50 border-t-2 border-[#0F2439] bg-[#0F2439] text-white after:content-[''] after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-[120px] after:bg-[#0F2439] dark:border-[var(--color-border)] dark:bg-[#000000] dark:after:bg-[#000000] md:hidden"
         >
           <div className="grid grid-cols-4">
             {(
@@ -2751,16 +2690,20 @@ export default function AdminPage() {
                   type="button"
                   onClick={() => setTab(item.key)}
                   aria-current={selected ? "page" : undefined}
-                  className={`relative flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-extrabold transition-colors ${
+                  className={`relative flex h-[calc(60px+env(safe-area-inset-bottom))] flex-col items-center justify-end gap-1 pt-2 pb-[calc(8px+env(safe-area-inset-bottom))] text-[11px] font-extrabold transition-colors ${
                     selected
-                      ? "border-t-[3px] border-[#FFD100] text-[#FFD100]"
+                      ? "bg-[#FFFFFF] text-[#0F2439] after:content-[''] after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-[120px] after:bg-[#FFFFFF]"
                       : "text-white/75 hover:text-white"
                   }`}
                 >
                   <span className="relative">
                     {item.icon}
                     {"badge" in item && (item.badge ?? 0) > 0 && (
-                      <span className="absolute -right-2 -top-1 h-2 w-2 rounded-full bg-[#FFD100]" />
+                      <span
+                        className={`absolute -right-2 -top-1 h-2 w-2 rounded-full ${
+                          selected ? "bg-[#0F2439]" : "bg-[#FFD100]"
+                        }`}
+                      />
                     )}
                   </span>
                   <span>{item.label}</span>
