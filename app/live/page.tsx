@@ -1897,14 +1897,14 @@ function LivePageContent() {
 
             {!isPwaPreview && liveQr && (
               // The QR code is for a laptop screen. A phone that is already here gets the install button instead.
-              <div className="mt-8 hidden w-fit border-2 border-[var(--ucla-gold)] p-3 md:block">
+              <div className="mt-8 hidden w-fit md:block">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={liveQr}
                   alt="QR code that opens LAMT Live on your phone"
                   width={128}
                   height={128}
-                  className="h-28 w-28"
+                  className="h-28 w-28 border-2 border-[var(--ucla-gold)] p-1.5"
                 />
                 <div className="min-w-0">
                   <p className="mt-2 text-xs font-extrabold uppercase tracking-wider text-white">
