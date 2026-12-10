@@ -1898,6 +1898,9 @@ function LivePageContent() {
             {!isPwaPreview && liveQr && (
               // The QR code is for a laptop screen. A phone that is already here gets the install button instead.
               <div className="mt-8 hidden w-fit md:block">
+                <p className="mb-2 text-xs font-extrabold uppercase tracking-wider text-white">
+                  Get LAMT Live on your phone
+                </p>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={liveQr}
@@ -1906,11 +1909,6 @@ function LivePageContent() {
                   height={128}
                   className="h-28 w-28 border-2 border-[var(--ucla-gold)] p-1.5"
                 />
-                <div className="min-w-0">
-                  <p className="mt-2 text-xs font-extrabold uppercase tracking-wider text-white">
-                    Get LAMT Live on your phone
-                  </p>
-                </div>
               </div>
             )}
           </div>
