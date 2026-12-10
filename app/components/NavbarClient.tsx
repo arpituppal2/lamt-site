@@ -5,7 +5,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { api } from '../lib/api';
-import { useIsPwaApp } from '../lib/pwa';
+import { useInstallPlatform, useIsPwaApp } from '../lib/pwa';
 import { getOpenRegistrations, parseSiteSettings, type Competition, type SiteMode } from '../lib/settings';
 
 type NavLink = { href: string; label: string; external: boolean; live?: boolean };
@@ -31,6 +31,7 @@ export default function NavbarClient() {
   const regDropdownRef = useRef<HTMLDivElement | null>(null);
   const pathname = usePathname();
   const isLivePwa = useIsPwaApp(pathname);
+  const { showAppPrompt, triggerInstall } = useInstallPlatform();
 
   useEffect(() => {
     setMenuOpen(false);
@@ -102,7 +103,8 @@ export default function NavbarClient() {
   const isCountdown = siteMode === 'countdown';
   const showBanner =
     !bannerDismissed &&
-    ((isTournament && pathname !== '/live') || (isCountdown && pathname !== '/live'));
+    pathname !== '/live' &&
+    (isTournament || (isCountdown && showAppPrompt));
   const openRegs = siteMode === 'offseason' ? [] : getOpenRegistrations(competitions);
 
   const navLinks: NavLink[] = isTournament
@@ -119,19 +121,29 @@ export default function NavbarClient() {
         <div
           role="region"
           aria-label="Tournament Day live announcement"
-          className={`${isTournament ? '' : 'md:hidden '}relative z-[70] w-full border-b-2 border-[var(--ucla-blue-deep)]/20 bg-[var(--ucla-gold)] text-[var(--ucla-blue-deep)]`}
+          className="relative z-[70] w-full border-b-2 border-[var(--ucla-blue-deep)]/20 bg-[var(--ucla-gold)] text-[var(--ucla-blue-deep)]"
         >
           <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-3 px-4 py-2 min-[901px]:px-8">
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 text-xs sm:text-sm font-extrabold">
               <span className="uppercase tracking-wider">
                 {isTournament ? 'Tournament Day is live' : 'Pre-download the LAMT Live app for live schedules & campus maps'}
               </span>
-              <Link
-                href="/live"
-                className="inline-flex items-center bg-[var(--ucla-blue-deep)] px-3 py-1 text-xs font-extrabold uppercase tracking-wide text-white transition-opacity hover:opacity-90"
-              >
-                {isTournament ? 'Go to Live Site →' : 'Get LAMT Live →'}
-              </Link>
+              {isTournament ? (
+                <Link
+                  href="/live"
+                  className="inline-flex items-center bg-[var(--ucla-blue-deep)] px-3 py-1 text-xs font-extrabold uppercase tracking-wide text-white transition-opacity hover:opacity-90"
+                >
+                  Go to Live Site →
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void triggerInstall()}
+                  className="inline-flex items-center bg-[var(--ucla-blue-deep)] px-3 py-1 text-xs font-extrabold uppercase tracking-wide text-white transition-opacity hover:opacity-90"
+                >
+                  Get LAMT Live →
+                </button>
+              )}
             </div>
             <button
               type="button"

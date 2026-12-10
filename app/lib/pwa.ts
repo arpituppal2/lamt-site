@@ -2,6 +2,12 @@
 
 import { useEffect, useState } from 'react';
 
+export {
+  useInstallPlatform,
+  type BeforeInstallPromptEvent,
+  type InstallPlatformState,
+} from '../components/InstallProvider';
+
 export function detectPwaApp(pathname: string): boolean {
   if (typeof window === 'undefined') return false;
   const onPwaRoute = pathname.startsWith('/live') || pathname.startsWith('/admin');

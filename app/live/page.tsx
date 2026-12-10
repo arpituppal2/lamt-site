@@ -24,6 +24,7 @@ import type {
 import { DEFAULT_SCHEDULE, DEFAULT_UPDATES } from "./types";
 import CampusMap, { CAMPUS_VENUES, buildVenueMapsUrl } from "./CampusMap";
 import { api, ApiError, WS_BASE, type LiveStateResponse } from "../lib/api";
+import { useInstallPlatform } from "../lib/pwa";
 import {
   formatCompetitionDate,
   getVisibleCompetitions,
@@ -34,11 +35,6 @@ import {
 } from "../lib/settings";
 
 type LiveTab = "home" | "updates" | "guide" | "help";
-
-interface BeforeInstallPromptEvent extends Event {
-  prompt: () => Promise<void>;
-  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
-}
 
 const CHAT_ID_KEY = "lamt_live_chat_id";
 const SETUP_HIDDEN_KEY = "lamt_live_setup_hidden";
@@ -193,14 +189,12 @@ function LiveScheduleTimeline({
   eventDateLabel,
   serverOffsetMs,
   loading,
-  desktopMode = false,
 }: {
   schedule: ScheduleItem[];
   eventTitle: string;
   eventDateLabel: string;
   serverOffsetMs: number;
   loading: boolean;
-  desktopMode?: boolean;
 }) {
   const [nowMinutes, setNowMinutes] = useState<number>(-1);
 
@@ -242,11 +236,7 @@ function LiveScheduleTimeline({
   return (
     <section className="grid gap-1">
       {schedule.length > 0 && (
-        <div
-          className={`${
-            desktopMode ? "-mx-4 md:mx-0 md:border-r" : "-mx-4"
-          } mb-5 border-l-4 border-l-[#226FA8] border-y border-y-[#CBD5E1] bg-[#FFFFFF] px-4 py-3.5`}
-        >
+        <div className="-mx-4 sm:mx-0 sm:border-r mb-5 border-l-4 border-l-[#226FA8] border-y border-y-[#CBD5E1] bg-[#FFFFFF] px-4 py-3.5">
           {current ? (
             <>
               <div className="flex items-center justify-between gap-2">
@@ -334,7 +324,7 @@ function LiveScheduleTimeline({
                 key={item.id}
                 className={`flex items-start gap-3 py-3.5 transition-colors ${
                   isNow
-                    ? `${desktopMode ? "-mx-4 md:mx-0" : "-mx-4"} bg-[#FFFFFF] px-4`
+                    ? "-mx-4 sm:mx-0 sm:border-x sm:border-[#CBD5E1] bg-[#FFFFFF] px-4"
                     : isDone
                       ? "opacity-50"
                       : ""
@@ -396,7 +386,6 @@ function UpdatesFeed({
   pushBusy,
   pushNotice,
   onTogglePush,
-  desktopMode = false,
 }: {
   updates: Update[];
   loading: boolean;
@@ -404,7 +393,6 @@ function UpdatesFeed({
   pushBusy: boolean;
   pushNotice: string | null;
   onTogglePush: () => void;
-  desktopMode?: boolean;
 }) {
   return (
     <div className="grid">
@@ -457,7 +445,7 @@ function UpdatesFeed({
                 key={update.id}
                 className={`py-4 ${
                   isNewest
-                    ? `${desktopMode ? "-mx-4 md:mx-0 md:border-x md:border-[#CBD5E1]" : "-mx-4"} bg-[#FFFFFF] px-4`
+                    ? "-mx-4 sm:mx-0 sm:border-x sm:border-[#CBD5E1] bg-[#FFFFFF] px-4"
                     : ""
                 }`}
               >
@@ -500,7 +488,7 @@ function UpdatesFeed({
   );
 }
 
-function GuideSection({ isIos, desktopMode = false }: { isIos: boolean; desktopMode?: boolean }) {
+function GuideSection({ isIos }: { isIos: boolean }) {
   const [selectedVenueId, setSelectedVenueId] = useState<string>(CAMPUS_VENUES[0].id);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
@@ -515,22 +503,18 @@ function GuideSection({ isIos, desktopMode = false }: { isIos: boolean; desktopM
     <div className="grid">
       <EditorialHeading title="Campus Guide" />
 
-      <div className={desktopMode ? "grid gap-6 md:grid-cols-12 md:items-start md:gap-8" : "grid"}>
-        <div className={`${desktopMode ? "md:col-span-7" : ""} border border-[#CBD5E1] overflow-hidden`}>
+      <div className="grid">
+        <div className="border border-[#CBD5E1] overflow-hidden">
           <CampusMap
             dark={false}
             selectedVenueId={selectedVenueId}
             onSelectVenue={setSelectedVenueId}
-            heightClass={desktopMode ? "h-64 sm:h-80 md:h-[460px]" : "h-64 sm:h-80"}
+            heightClass="h-64 sm:h-72"
           />
         </div>
 
         {/* Vertical Venue Directory (zero horizontal scrolling) */}
-        <div
-          className={`${
-            desktopMode ? "md:col-span-5" : "mt-4"
-          } divide-y divide-[#CBD5E1] border-t-2 border-t-[#FFD100] border-b border-b-[#CBD5E1]`}
-        >
+        <div className="mt-4 divide-y divide-[#CBD5E1] border-t-2 border-t-[#FFD100] border-b border-b-[#CBD5E1]">
           {CAMPUS_VENUES.map((venue) => {
             const active = selectedVenueId === venue.id;
             const mapsHref = buildVenueMapsUrl(venue, isIos);
@@ -538,7 +522,7 @@ function GuideSection({ isIos, desktopMode = false }: { isIos: boolean; desktopM
               <article
                 key={venue.id}
                 className={`py-3.5 transition-colors ${
-                  active ? `${desktopMode ? "-mx-4 md:mx-0" : "-mx-4"} bg-[#FFFFFF] px-4` : ""
+                  active ? "-mx-4 sm:mx-0 sm:border-x sm:border-[#CBD5E1] bg-[#FFFFFF] px-4" : ""
                 }`}
               >
               <div className="flex items-start justify-between gap-3">
@@ -593,12 +577,8 @@ function GuideSection({ isIos, desktopMode = false }: { isIos: boolean; desktopM
         <h2 className="text-lg font-bold text-[#0F2439] dark:text-[#F8FAFC]">Day-of Logistics</h2>
         <div className="mt-2 h-[2px] w-full bg-[#FFD100]" />
 
-        <div
-          className={`grid ${
-            desktopMode ? "grid-cols-2 md:grid-cols-4" : "grid-cols-2"
-          } border-b border-[#CBD5E1]`}
-        >
-          <div className="border-r border-b md:border-b-0 border-[#CBD5E1] p-3.5">
+        <div className="grid grid-cols-2 border-b border-[#CBD5E1]">
+          <div className="border-r border-b border-[#CBD5E1] p-3.5">
             <h3 className="inline-block border-b-2 border-[#FFD100] pb-1 text-xs font-bold uppercase tracking-wider text-[#0F2439]">
               Info Desk
             </h3>
@@ -607,11 +587,7 @@ function GuideSection({ isIos, desktopMode = false }: { isIos: boolean; desktopM
             </p>
           </div>
 
-          <div
-            className={`${
-              desktopMode ? "md:border-r md:border-b-0" : ""
-            } border-b border-[#CBD5E1] p-3.5`}
-          >
+          <div className="border-b border-[#CBD5E1] p-3.5">
             <h3 className="inline-block border-b-2 border-[#FFD100] pb-1 text-xs font-bold uppercase tracking-wider text-[#0F2439]">
               Wi-Fi
             </h3>
@@ -659,13 +635,11 @@ function GuideSection({ isIos, desktopMode = false }: { isIos: boolean; desktopM
 function LiveChatPanel({
   active,
   liveDayActive,
-  desktopMode = false,
   isPwaApp = true,
   onStaffMessage,
 }: {
   active: boolean;
   liveDayActive: boolean;
-  desktopMode?: boolean;
   isPwaApp?: boolean;
   onStaffMessage: (msgId: number) => void;
 }) {
@@ -932,8 +906,8 @@ function LiveChatPanel({
     return (
       <div
         className={`grid px-4 pt-5 ${
-          isPwaApp ? "pb-[calc(76px+env(safe-area-inset-bottom))] " : "pb-10 "
-        }${desktopMode ? "md:px-0 md:py-10 md:max-w-3xl" : ""}`}
+          isPwaApp ? "pb-[calc(76px+env(safe-area-inset-bottom))]" : "pb-10"
+        }`}
       >
         <EditorialHeading title="Live Help Desk" />
         <p className="text-sm leading-relaxed text-[#334155] dark:text-[#CBD5E1]">
@@ -986,8 +960,8 @@ function LiveChatPanel({
     return (
       <div
         className={`grid px-4 pt-5 ${
-          isPwaApp ? "pb-[calc(76px+env(safe-area-inset-bottom))] " : "pb-10 "
-        }${desktopMode ? "md:px-0 md:py-10 md:max-w-3xl" : ""}`}
+          isPwaApp ? "pb-[calc(76px+env(safe-area-inset-bottom))]" : "pb-10"
+        }`}
       >
         <EditorialHeading title="Live Help Desk" />
 
@@ -1068,7 +1042,7 @@ function LiveChatPanel({
         isPwaApp ? "flex-1 min-h-0" : "h-[600px] max-h-[70dvh]"
       }`}
     >
-      <div className={desktopMode ? "px-4 pt-5 md:px-0 md:pt-8" : "px-4 pt-5"}>
+      <div className="px-4 pt-5">
         <EditorialHeading title="Live Help Desk" />
       </div>
 
@@ -1089,7 +1063,7 @@ function LiveChatPanel({
       )}
 
       {/* Message bubbles rendered directly on #EEF3F8 canvas (zero outer bordered box) */}
-      <div className={`no-scrollbar flex-1 min-h-0 overflow-y-auto px-4 py-3 flex flex-col ${desktopMode ? "md:px-0" : ""}`}>
+      <div className="no-scrollbar flex-1 min-h-0 overflow-y-auto px-4 py-3 flex flex-col">
         {displayMessages.map((m, i) => {
           const prev = displayMessages[i - 1];
           const next = displayMessages[i + 1];
@@ -1134,10 +1108,8 @@ function LiveChatPanel({
       <div
         className={`border-t border-[#CBD5E1] bg-[#FFFFFF] px-4 pt-2.5 ${
           isPwaApp
-            ? `pb-[calc(60px+env(safe-area-inset-bottom)+14px)] ${
-                desktopMode ? "md:border" : ""
-              }`
-            : "border border-[#CBD5E1] pb-4 mb-4"
+            ? "pb-[calc(60px+env(safe-area-inset-bottom)+14px)] sm:border-x"
+            : "border border-[#CBD5E1] pb-4 mb-4 sm:mx-4"
         }`}
       >
         {error && (
@@ -1207,6 +1179,7 @@ function SetupCard({
   canInstall,
   installFallback,
   isIos,
+  isIpad,
   pushSupported,
   pushSubscribed,
   pushBusy,
@@ -1219,6 +1192,7 @@ function SetupCard({
   canInstall: boolean;
   installFallback: boolean;
   isIos: boolean;
+  isIpad: boolean;
   pushSupported: boolean;
   pushSubscribed: boolean;
   pushBusy: boolean;
@@ -1263,7 +1237,7 @@ function SetupCard({
               </p>
               {!step1Done && isIos && (
                 <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
-                  In Safari: Share → Add to Home Screen
+                  Tap Share [↑] in the {isIpad ? "top-right toolbar" : "bottom toolbar"} → Add to Home Screen
                 </p>
               )}
               {!step1Done && !isIos && (!canInstall || installFallback) && (
@@ -1375,11 +1349,17 @@ function LivePageContent() {
   const [simForcePublicShell, setSimForcePublicShell] = useState(false);
 
   // App UI & PWA state
+  const {
+    isStandalone,
+    isIosOrIpad,
+    isIpad,
+    showAppPrompt,
+    deferredInstallPrompt,
+    triggerInstall: triggerPlatformInstall,
+  } = useInstallPlatform();
   const [online, setOnline] = useState(true);
-  const [isStandalone, setIsStandalone] = useState(false);
-  const [isIos, setIsIos] = useState(false);
-  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [installFallback, setInstallFallback] = useState(false);
+  const [installStripDismissed, setInstallStripDismissed] = useState(false);
   const [setupHidden, setSetupHidden] = useState(false);
 
   // Live state via SWR (30s interval + focus/visibility/push revalidation)
@@ -1425,18 +1405,11 @@ function LivePageContent() {
       syncThemeColorMeta(false);
       setOnline(navigator.onLine);
 
-      const standalone =
-        window.matchMedia("(display-mode: standalone)").matches ||
-        Boolean((navigator as { standalone?: boolean }).standalone);
-      setIsStandalone(standalone);
-
-      const ua = navigator.userAgent || "";
-      setIsIos(/iPad|iPhone|iPod/.test(ua));
-
       try {
         setSetupHidden(window.localStorage.getItem(SETUP_HIDDEN_KEY) === "1");
         setSeenUpdateId(Number(window.localStorage.getItem(SEEN_UPDATE_KEY)) || 0);
         setSeenStaffMsgId(Number(window.localStorage.getItem(SEEN_CHAT_MSG_KEY)) || 0);
+        setInstallStripDismissed(window.sessionStorage.getItem("lamt-live-install-strip-dismissed") === "1");
       } catch {}
 
       const canPush = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
@@ -1456,27 +1429,15 @@ function LivePageContent() {
         .catch(() => {});
     }
 
-    const onBeforeInstall = (e: Event) => {
-      e.preventDefault();
-      setInstallPrompt(e as BeforeInstallPromptEvent);
-    };
-    const onAppInstalled = () => {
-      setInstallPrompt(null);
-      setIsStandalone(true);
-    };
     const onOnline = () => setOnline(true);
     const onOffline = () => setOnline(false);
 
-    window.addEventListener("beforeinstallprompt", onBeforeInstall);
-    window.addEventListener("appinstalled", onAppInstalled);
     window.addEventListener("online", onOnline);
     window.addEventListener("offline", onOffline);
 
     return () => {
       document.documentElement.classList.remove("no-scrollbar", "live-pwa-html");
       window.cancelAnimationFrame(raf);
-      window.removeEventListener("beforeinstallprompt", onBeforeInstall);
-      window.removeEventListener("appinstalled", onAppInstalled);
       window.removeEventListener("online", onOnline);
       window.removeEventListener("offline", onOffline);
     };
@@ -1569,21 +1530,10 @@ function LivePageContent() {
   }, []);
 
   async function triggerInstall() {
-    if (!installPrompt) {
-      setInstallFallback(true);
-      return;
-    }
-    try {
-      await installPrompt.prompt();
-      const choice = await installPrompt.userChoice;
-      if (choice.outcome === "accepted") {
-        setInstallPrompt(null);
-        setIsStandalone(true);
-        setInstallFallback(false);
-      } else {
-        setInstallFallback(true);
-      }
-    } catch {
+    const outcome = await triggerPlatformInstall();
+    if (outcome === "accepted") {
+      setInstallFallback(false);
+    } else {
       setInstallFallback(true);
     }
   }
@@ -1592,8 +1542,10 @@ function LivePageContent() {
     setPushNotice(null);
     if (!pushSupported) {
       setPushNotice(
-        isIos && !isStandalone
-          ? "On iPhone/iPad, tap Share → Add to Home Screen first."
+        isIosOrIpad && !isStandalone
+          ? isIpad
+            ? "On iPad, tap Share [↑] in the top-right toolbar → Add to Home Screen first."
+            : "On iPhone, tap Share [↑] in the bottom toolbar → Add to Home Screen first."
           : "Push notifications are not supported in this browser.",
       );
       return;
@@ -1742,11 +1694,9 @@ function LivePageContent() {
     siteConfig?.eventName?.trim() || activeEvent?.name?.trim() || "LAMT Gold 2027";
   const dynamicDateLabel = formatCompetitionDate(rawTargetTimestamp);
 
-  const desktopMode = !isPwaPreview;
-
   const pwaHeaderChrome = (onLogoClick: () => void) => (
     <header className="sticky top-0 z-50 w-full bg-[#226FA8]">
-      <div className="mx-auto flex h-14 items-center justify-between px-4">
+      <div className={`mx-auto flex h-14 items-center justify-between px-4 ${isPwaPreview ? "" : "sm:max-w-[540px]"}`}>
         <button
           type="button"
           onClick={onLogoClick}
@@ -1771,6 +1721,50 @@ function LivePageContent() {
       </div>
     </header>
   );
+
+  function dismissInstallStrip() {
+    setInstallStripDismissed(true);
+    try {
+      window.sessionStorage.setItem("lamt-live-install-strip-dismissed", "1");
+    } catch {}
+  }
+
+  const persistentInstallStrip =
+    !effectiveStandalone && showAppPrompt && !installStripDismissed ? (
+      <div className="w-full border-b border-[#CBD5E1] border-l-4 border-l-[#FFD100] bg-[#FFFFFF]">
+        <div
+          className={`mx-auto flex w-full items-center justify-between gap-3 px-4 py-2.5 ${
+            isPwaPreview ? "" : "sm:max-w-[540px]"
+          }`}
+        >
+          <div className="min-w-0">
+            <p className="text-xs sm:text-sm font-bold text-[#0F2439]">
+              Install LAMT Live{" "}
+              <span className="font-normal text-xs text-[#475569]">
+                · Offline schedule &amp; instant tournament alerts
+              </span>
+            </p>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void triggerInstall()}
+              className="rounded-none bg-[#FFD100] px-3 py-1.5 text-xs font-bold text-[#0F2439]"
+            >
+              Install
+            </button>
+            <button
+              type="button"
+              onClick={dismissInstallStrip}
+              aria-label="Dismiss install banner"
+              className="flex h-7 w-7 items-center justify-center text-base font-bold text-[#64748B] hover:text-[#0F2439]"
+            >
+              ×
+            </button>
+          </div>
+        </div>
+      </div>
+    ) : null;
 
   // ── OFFSEASON / PRE-LAUNCH / POST-EVENT SHELL ───────────────────────────────────────
   if (showOffseasonShell) {
@@ -1887,6 +1881,7 @@ function LivePageContent() {
             }
           >
             {pwaHeaderChrome(() => {})}
+            {persistentInstallStrip}
             {offseasonStage}
           </div>
         </div>
@@ -1895,6 +1890,7 @@ function LivePageContent() {
 
     return (
       <div className="live-pwa-root w-full bg-[var(--ucla-blue)]">
+        {persistentInstallStrip}
         {offseasonStage}
       </div>
     );
@@ -1957,7 +1953,7 @@ function LivePageContent() {
 
       {isPreview && !isPwaPreview && (
         <div className="w-full border-b border-[#CBD5E1] bg-[#FFD100]">
-          <div className="mx-auto w-full max-w-[1200px] px-4 md:px-8 py-2 text-xs font-bold text-[#0F2439] flex flex-wrap items-center justify-between gap-2">
+          <div className="mx-auto w-full sm:max-w-[540px] px-4 py-2 text-xs font-bold text-[#0F2439] flex flex-wrap items-center justify-between gap-2">
             <span>Staff preview — public in {tournamentMode}</span>
             <div className="flex gap-3">
               <Link href="/admin" className="underline">Admin</Link>
@@ -1978,7 +1974,7 @@ function LivePageContent() {
           pwaHeaderChrome(() => switchTab("home"))
         ) : (
           <div className="w-full border-b border-[#CBD5E1] bg-[#FFFFFF]">
-            <div className="mx-auto flex w-full max-w-[1200px] flex-wrap items-center justify-between gap-2 px-4 py-2.5 md:px-8">
+            <div className="mx-auto flex w-full sm:max-w-[540px] flex-wrap items-center justify-between gap-2 px-4 py-2.5">
               <nav aria-label="Tournament Day sections" className="flex flex-wrap items-center gap-1.5">
                 {liveNavTabs.map((item) => {
                   const selected = activeTab === item.key;
@@ -2007,16 +2003,15 @@ function LivePageContent() {
             </div>
           </div>
         )}
+        {persistentInstallStrip}
 
         <main
           className={
             activeTab === "help"
-              ? desktopMode
-                ? "mx-auto w-full max-w-4xl flex-1 min-h-0 flex flex-col p-0 md:px-8"
-                : "flex-1 min-h-0 flex flex-col p-0"
-              : desktopMode
-                ? `mx-auto w-full max-w-[1200px] flex-1 px-4 pt-5 ${isPwaApp ? "pb-24 md:pb-24" : "pb-12 md:pb-10"} md:px-8 md:pt-10`
-                : `flex-1 px-4 pt-5 ${isPwaApp ? "pb-24" : "pb-12"}`
+              ? `mx-auto w-full ${isPwaPreview ? "" : "sm:max-w-[540px]"} flex-1 min-h-0 flex flex-col p-0`
+              : `mx-auto w-full ${isPwaPreview ? "" : "sm:max-w-[540px]"} flex-1 px-4 pt-5 ${
+                  isPwaApp ? "pb-24" : "pb-12"
+                }`
           }
         >
           {!online && (
@@ -2053,20 +2048,9 @@ function LivePageContent() {
           )}
 
           {activeTab === "home" && (
-            <div
-              key="tab-home"
-              className={`${tabAnimClass} grid gap-5 ${
-                desktopMode ? "md:grid-cols-12 md:items-start md:gap-8" : ""
-              }`}
-            >
+            <div key="tab-home" className={`${tabAnimClass} grid gap-5`}>
               {latestUpdate && (
-                <section
-                  className={`${
-                    desktopMode
-                      ? "-mx-4 md:mx-0 md:col-start-9 md:col-span-4 md:row-start-1 md:border-r"
-                      : "-mx-4"
-                  } border-l-4 border-l-[#FFD100] border-t border-t-[#CBD5E1] border-b border-b-[#CBD5E1] bg-[#FFFFFF] px-4 py-3.5`}
-                >
+                <section className="-mx-4 sm:mx-0 sm:border-x border-l-4 border-l-[#FFD100] border-t border-t-[#CBD5E1] border-b border-b-[#CBD5E1] bg-[#FFFFFF] px-4 py-3.5">
                   <p className="text-[11px] font-bold uppercase tracking-wider text-[#226FA8]">
                     LATEST UPDATE · {latestUpdate.timestamp}
                   </p>
@@ -2089,20 +2073,13 @@ function LivePageContent() {
               )}
 
               {!setupHidden && (
-                <div
-                  className={
-                    desktopMode
-                      ? `-mx-4 md:mx-0 md:col-start-9 md:col-span-4 ${
-                          latestUpdate ? "md:row-start-2" : "md:row-start-1"
-                        } md:border-x md:border-[#CBD5E1]`
-                      : "-mx-4"
-                  }
-                >
+                <div className="-mx-4 sm:mx-0 sm:border-x sm:border-[#CBD5E1]">
                   <SetupCard
                     isStandalone={effectiveStandalone}
-                    canInstall={Boolean(installPrompt)}
+                    canInstall={Boolean(deferredInstallPrompt)}
                     installFallback={installFallback}
-                    isIos={isIos}
+                    isIos={isIosOrIpad}
+                    isIpad={isIpad}
                     pushSupported={pushSupported}
                     pushSubscribed={pushSubscribed}
                     pushBusy={pushBusy}
@@ -2114,27 +2091,20 @@ function LivePageContent() {
                 </div>
               )}
 
-              <div
-                className={
-                  desktopMode
-                    ? "md:col-start-1 md:col-span-8 md:row-start-1 md:row-span-3 min-w-0"
-                    : "min-w-0"
-                }
-              >
+              <div className="min-w-0">
                 <LiveScheduleTimeline
                   schedule={schedule}
                   eventTitle={eventTitle}
                   eventDateLabel={eventDateLabel}
                   serverOffsetMs={serverOffsetMs}
                   loading={!liveState && liveLoading}
-                  desktopMode={desktopMode}
                 />
               </div>
             </div>
           )}
 
           {activeTab === "updates" && (
-            <div key="tab-updates" className={`${tabAnimClass} ${desktopMode ? "md:max-w-3xl" : ""}`}>
+            <div key="tab-updates" className={tabAnimClass}>
               <UpdatesFeed
                 updates={updates}
                 loading={!liveState && liveLoading}
@@ -2142,14 +2112,13 @@ function LivePageContent() {
                 pushBusy={pushBusy}
                 pushNotice={pushNotice}
                 onTogglePush={toggleNotifications}
-                desktopMode={desktopMode}
               />
             </div>
           )}
 
           {activeTab === "guide" && (
             <div key="tab-guide" className={tabAnimClass}>
-              <GuideSection isIos={isIos} desktopMode={desktopMode} />
+              <GuideSection isIos={isIosOrIpad} />
             </div>
           )}
 
@@ -2157,7 +2126,6 @@ function LivePageContent() {
             <LiveChatPanel
               active={activeTab === "help"}
               liveDayActive={tournamentMode === "LIVE_DAY" || isPreview}
-              desktopMode={desktopMode}
               isPwaApp={isPwaApp}
               onStaffMessage={(id) => {
                 setLatestStaffMsgId((prev) => Math.max(prev, id));
@@ -2180,7 +2148,7 @@ function LivePageContent() {
               isPwaPreview ? "mx-auto w-full max-w-[440px]" : "w-full"
             }`}
           >
-            <div className="grid grid-cols-4">
+            <div className={`grid grid-cols-4 ${isPwaPreview ? "" : "mx-auto w-full sm:max-w-[540px]"}`}>
               {liveNavTabs.map((item) => {
                 const selected = activeTab === item.key;
                 return (

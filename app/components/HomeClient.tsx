@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { api } from '../lib/api';
+import { useInstallPlatform } from '../lib/pwa';
 import {
   formatCompetitionDate,
   getOpenRegistrations,
@@ -47,6 +48,7 @@ export default function HomeClient() {
   const [serverOffsetMs, setServerOffsetMs] = useState(0);
   // null until client mount so static export does not bake build-time clock.
   const [now, setNow] = useState<number | null>(null);
+  const { showAppPrompt, triggerInstall } = useInstallPlatform();
 
   useEffect(() => {
     let mounted = true;
@@ -95,8 +97,22 @@ export default function HomeClient() {
         ? 'max-w-3xl grid-cols-1 sm:grid-cols-2'
         : 'max-w-5xl grid-cols-1 sm:grid-cols-2 lg:grid-cols-3';
 
+  const outlineButtonClass =
+    'inline-flex w-full sm:w-auto items-center justify-center min-h-[3.25rem] border-2 border-white/75 px-6 py-3.5 text-base font-extrabold text-white transition-colors hover:border-[var(--ucla-gold)] hover:bg-[var(--ucla-gold)] hover:text-[var(--ucla-blue-deep)]';
+  const goldButtonClass = 'btn-gold w-full sm:w-auto text-center';
+
+  const renderAppPromptCta = (variant: 'gold' | 'outline') => {
+    if (!showAppPrompt) return null;
+    const cls = variant === 'gold' ? goldButtonClass : outlineButtonClass;
+    return (
+      <button type="button" onClick={() => void triggerInstall()} className={cls}>
+        Get LAMT Live App
+      </button>
+    );
+  };
+
   return (
-    <section className="hero-stage relative flex min-h-[60vh] md:min-h-[calc(100svh-7.875rem)] flex-col items-start justify-center overflow-hidden bg-[var(--ucla-blue)] dark:bg-[#000000] px-5 py-10 text-left transition-colors duration-300 sm:px-8 md:px-16 md:py-12">
+    <section className="hero-stage relative flex min-h-[clamp(560px,76vh,780px)] flex-col items-start justify-center overflow-hidden bg-[var(--ucla-blue)] dark:bg-[#000000] px-5 py-16 lg:py-24 text-left transition-colors duration-300 sm:px-8 md:px-16">
       <div
         aria-hidden
         className="hero-grid-lines pointer-events-none absolute inset-0 opacity-[0.07]"
@@ -105,13 +121,13 @@ export default function HomeClient() {
           backgroundSize: '40px 40px',
         }}
       />
-      <div className="parallax-slow pointer-events-none absolute select-none flex items-center justify-end pr-[2%] top-0 right-0 bottom-0 left-0">
+      <div className="parallax-slow pointer-events-none select-none absolute right-[-2%] bottom-[-4%] w-[clamp(300px,45vw,620px)] opacity-25 lg:opacity-95">
         <Image
           src="/LAMTBear.png"
           alt=""
           width={700}
           height={700}
-          className="hero-bear-img h-auto w-[clamp(320px,52vw,860px)] max-w-[92vw] max-h-full object-contain opacity-35 sm:opacity-40"
+          className="hero-bear-img h-auto w-full object-contain"
           priority
         />
       </div>
@@ -138,7 +154,8 @@ export default function HomeClient() {
             </p>
           </>
         ) : (
-          <div className={`hero-events-grid mb-6 grid gap-3 ${gridCols}`}>
+          <>
+            <div className={`hero-events-grid mb-4 grid gap-3 ${gridCols}`}>
             {visibleComps.map((comp, idx) => {
               const effectiveDate =
                 idx === 0 && visibleComps.length === 1 && targetTimestampOverride
@@ -151,7 +168,21 @@ export default function HomeClient() {
                 isValidRegisterUrl(comp.registerUrl) &&
                 (siteMode === 'tournament' || visibleComps.length > 1);
 
-              return (
+              const outlineButtonClass =
+    'inline-flex w-full sm:w-auto items-center justify-center min-h-[3.25rem] border-2 border-white/75 px-6 py-3.5 text-base font-extrabold text-white transition-colors hover:border-[var(--ucla-gold)] hover:bg-[var(--ucla-gold)] hover:text-[var(--ucla-blue-deep)]';
+  const goldButtonClass = 'btn-gold w-full sm:w-auto text-center';
+
+  const renderAppPromptCta = (variant: 'gold' | 'outline') => {
+    if (!showAppPrompt) return null;
+    const cls = variant === 'gold' ? goldButtonClass : outlineButtonClass;
+    return (
+      <button type="button" onClick={() => void triggerInstall()} className={cls}>
+        Get LAMT Live App
+      </button>
+    );
+  };
+
+  return (
                 <div
                   key={comp.id}
                   className="flex flex-col justify-between gap-2 py-1"
@@ -179,13 +210,15 @@ export default function HomeClient() {
                       )}
                     </div>
                     {dateLabel && (
-                      <p className="mt-1 text-xs font-bold text-white/75">{dateLabel}</p>
+                      <p className="mt-1 text-[13px] font-bold text-white/85">{dateLabel}</p>
                     )}
                   </div>
 
                   {cd && !cd.passed && (
-                    <div className="font-mono text-lg sm:text-xl font-extrabold tabular-nums text-white">
-                      {cd.days}d {cd.hours}h {cd.minutes}m {cd.seconds}s
+                    <div className="text-base font-semibold tabular-nums text-white">
+                      {cd.days}d · {String(cd.hours).padStart(2, '0')}h ·{' '}
+                      {String(cd.minutes).padStart(2, '0')}m ·{' '}
+                      {String(cd.seconds).padStart(2, '0')}s
                     </div>
                   )}
                   {cd && cd.passed && siteMode === 'countdown' && (
@@ -209,7 +242,13 @@ export default function HomeClient() {
                 </div>
               );
             })}
-          </div>
+            </div>
+            {!visibleComps.some((c) => /blue/i.test(c.name)) && (
+              <p className="mb-6 text-sm text-white/75">
+                LAMT Blue · Middle School &amp; Below · Coming May 2027
+              </p>
+            )}
+          </>
         )}
 
         <div className="hero-enter enter-run flex flex-col sm:flex-row sm:flex-wrap gap-3" data-delay="2">
@@ -233,20 +272,12 @@ export default function HomeClient() {
                 href={singleOpenComp.registerUrl}
                 target={singleOpenComp.registerUrl.startsWith('/') ? undefined : '_blank'}
                 rel={singleOpenComp.registerUrl.startsWith('/') ? undefined : 'noreferrer'}
-                className="btn-gold w-full sm:w-auto text-center"
+                className={goldButtonClass}
               >
                 {singleOpenComp.name ? `Register for ${singleOpenComp.name}` : 'Register'}
               </a>
-              <Link
-                href="/live"
-                className="inline-flex md:hidden w-full sm:w-auto items-center justify-center min-h-[3.25rem] border-2 border-white/75 px-6 py-3.5 text-base font-extrabold text-white transition-colors hover:border-[var(--ucla-gold)] hover:bg-[var(--ucla-gold)] hover:text-[var(--ucla-blue-deep)]"
-              >
-                LAMT Live App
-              </Link>
-              <a
-                href="#email-signup"
-                className="inline-flex w-full sm:w-auto items-center justify-center min-h-[3.25rem] border-2 border-white/75 px-6 py-3.5 text-base font-extrabold text-white transition-colors hover:border-[var(--ucla-gold)] hover:bg-[var(--ucla-gold)] hover:text-[var(--ucla-blue-deep)]"
-              >
+              {renderAppPromptCta('outline')}
+              <a href="#email-signup" className={outlineButtonClass}>
                 Sign up for emails
               </a>
             </>
@@ -254,13 +285,8 @@ export default function HomeClient() {
 
           {siteMode === 'countdown' && !singleOpenComp && (
             <>
-              <Link href="/live" className="btn-gold md:hidden w-full sm:w-auto text-center">
-                Get LAMT Live App
-              </Link>
-              <a
-                href="#email-signup"
-                className="inline-flex w-full sm:w-auto items-center justify-center min-h-[3.25rem] border-2 border-white/75 px-6 py-3.5 text-base font-extrabold text-white transition-colors hover:border-[var(--ucla-gold)] hover:bg-[var(--ucla-gold)] hover:text-[var(--ucla-blue-deep)]"
-              >
+              {renderAppPromptCta('gold')}
+              <a href="#email-signup" className={outlineButtonClass}>
                 Sign up for emails
               </a>
             </>
@@ -268,15 +294,10 @@ export default function HomeClient() {
 
           {siteMode === 'offseason' && (
             <>
-              <a href="#email-signup" className="btn-gold w-full sm:w-auto text-center">
+              <a href="#email-signup" className={goldButtonClass}>
                 Sign up for emails
               </a>
-              <Link
-                href="/live"
-                className="inline-flex md:hidden w-full sm:w-auto items-center justify-center min-h-[3.25rem] border-2 border-white/75 px-6 py-3.5 text-base font-extrabold text-white transition-colors hover:border-[var(--ucla-gold)] hover:bg-[var(--ucla-gold)] hover:text-[var(--ucla-blue-deep)]"
-              >
-                LAMT Live App
-              </Link>
+              {renderAppPromptCta('outline')}
             </>
           )}
         </div>

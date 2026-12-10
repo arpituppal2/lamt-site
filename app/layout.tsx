@@ -3,6 +3,7 @@ import type { Metadata, Viewport } from 'next';
 import NavbarClient from './components/NavbarClient';
 import FooterClient from './components/FooterClient';
 import DarkModeToggle from './components/DarkModeToggle';
+import InstallProvider from './components/InstallProvider';
 import KaTeXLoader from './components/KaTeXLoader';
 import AnimationEngine from './components/AnimationEngine';
 import './globals.css';
@@ -60,10 +61,12 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body className="flex min-h-dvh flex-col transition-colors duration-300">
         <KaTeXLoader />
         <AnimationEngine />
-        <NavbarClient />
-        <DarkModeToggle />
-        <main className="flex-1">{children}</main>
-        <FooterClient />
+        <InstallProvider>
+          <NavbarClient />
+          <DarkModeToggle />
+          <main className="flex-1">{children}</main>
+          <FooterClient />
+        </InstallProvider>
       </body>
     </html>
   );
