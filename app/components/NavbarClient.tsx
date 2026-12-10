@@ -10,7 +10,6 @@ import { getOpenRegistrations, parseSiteSettings, type Competition, type SiteMod
 type NavLink = { href: string; label: string; external: boolean; live?: boolean };
 
 const BASE_LINKS: NavLink[] = [
-  { href: '/', label: 'HOME', external: false },
   { href: '/about', label: 'ABOUT', external: false },
   { href: '/archive', label: 'ARCHIVE', external: false },
   { href: '/rules', label: 'RULES', external: false },
