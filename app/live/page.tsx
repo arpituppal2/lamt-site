@@ -236,9 +236,79 @@ function LiveScheduleTimeline({
   const { currentIdx, nextIdx, progress } = getTimelineState(schedule, nowMinutes);
   const current = schedule[currentIdx];
   const next = current ? schedule[currentIdx + 1] : schedule[nextIdx];
+  const afterNext = !current && nextIdx !== -1 ? schedule[nextIdx + 1] : undefined;
+  const minsUntilNext = next && nowMinutes >= 0 ? parseTime(next.time) - nowMinutes : Number.NaN;
+  const untilLabel =
+    Number.isFinite(minsUntilNext) && minsUntilNext > 0
+      ? minsUntilNext >= 60
+        ? `in ${Math.floor(minsUntilNext / 60)}h ${minsUntilNext % 60}m`
+        : `in ${minsUntilNext}m`
+      : null;
 
   return (
     <section className="grid gap-1">
+      {schedule.length > 0 && (
+        <div className="-mx-4 mb-5 border-l-4 border-l-[#226FA8] border-y border-y-[#CBD5E1] bg-[#FFFFFF] px-4 py-3.5 dark:border-l-[#FFD100] dark:border-y-white/12 dark:bg-[#131C2E]">
+          {current ? (
+            <>
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-block bg-[#FFD100] px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#0F2439]">
+                  HAPPENING NOW
+                </span>
+                <span className="text-xs font-bold tabular-nums text-[#64748B] dark:text-[#94A3B8]">
+                  {current.time} – {current.end}
+                </span>
+              </div>
+              <p className="mt-1.5 text-base font-bold text-[#0F2439] dark:text-[#F8FAFC]">
+                {current.event}
+              </p>
+              <p className="text-xs font-medium text-[#334155] dark:text-[#CBD5E1]">
+                {sanitizeGeneralVenue(current.location)}
+              </p>
+              <div className="mt-2.5 h-[3px] w-full bg-[#CBD5E1] dark:bg-white/12">
+                <div className="h-full bg-[#226FA8] dark:bg-[#FFD100]" style={{ width: `${progress}%` }} />
+              </div>
+              {next && (
+                <p className="mt-2 text-xs text-[#64748B] dark:text-[#94A3B8]">
+                  Up Next: <span className="font-bold text-[#0F2439] dark:text-[#F8FAFC]">{next.event}</span> at {next.time}
+                </p>
+              )}
+            </>
+          ) : next ? (
+            <>
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-block bg-[#226FA8] px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white dark:bg-[#FFD100] dark:text-[#0F2439]">
+                  UP NEXT{untilLabel ? ` · ${untilLabel}` : ""}
+                </span>
+                <span className="text-xs font-bold tabular-nums text-[#64748B] dark:text-[#94A3B8]">
+                  {next.time} – {next.end}
+                </span>
+              </div>
+              <p className="mt-1.5 text-base font-bold text-[#0F2439] dark:text-[#F8FAFC]">
+                {next.event}
+              </p>
+              <p className="text-xs font-medium text-[#334155] dark:text-[#CBD5E1]">
+                {sanitizeGeneralVenue(next.location)}
+              </p>
+              {afterNext && (
+                <p className="mt-2 text-xs text-[#64748B] dark:text-[#94A3B8]">
+                  Then: <span className="font-bold text-[#0F2439] dark:text-[#F8FAFC]">{afterNext.event}</span> at {afterNext.time}
+                </p>
+              )}
+            </>
+          ) : (
+            <>
+              <p className="text-[11px] font-bold uppercase tracking-wider text-[#64748B] dark:text-[#94A3B8]">
+                SCHEDULE STATUS
+              </p>
+              <p className="mt-1 text-sm font-bold text-[#0F2439] dark:text-[#F8FAFC]">
+                All scheduled events for today have concluded.
+              </p>
+            </>
+          )}
+        </div>
+      )}
+
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="text-2xl font-bold tracking-tight text-[#0F2439] dark:text-[#F8FAFC]">
           {eventTitle}
@@ -248,31 +318,6 @@ function LiveScheduleTimeline({
         )}
       </div>
       <div className="mt-3 mb-3 h-[2px] w-full bg-[#FFD100]" />
-
-      {current && (
-        <div className="mb-3 bg-[#FFFFFF] px-4 py-3 border-l-[3px] border-l-[#226FA8] border-b border-b-[#CBD5E1] dark:bg-[#131C2E] dark:border-l-[#FFD100] dark:border-b-white/12">
-          <div className="flex items-center justify-between gap-2">
-            <span className="inline-block bg-[#FFD100] px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#0F2439]">
-              HAPPENING NOW
-            </span>
-            <span className="text-xs font-bold tabular-nums text-[#64748B] dark:text-[#94A3B8]">
-              {current.time} – {current.end}
-            </span>
-          </div>
-          <p className="mt-1.5 text-base font-bold text-[#0F2439] dark:text-[#F8FAFC]">{current.event}</p>
-          <p className="text-xs font-medium text-[#334155] dark:text-[#CBD5E1]">
-            {sanitizeGeneralVenue(current.location)}
-          </p>
-          <div className="mt-2 h-[3px] w-full bg-[#CBD5E1] dark:bg-white/12">
-            <div className="h-full bg-[#226FA8] dark:bg-[#FFD100]" style={{ width: `${progress}%` }} />
-          </div>
-          {next && (
-            <p className="mt-2 text-xs text-[#64748B] dark:text-[#94A3B8]">
-              Next: <span className="font-bold text-[#0F2439] dark:text-[#F8FAFC]">{next.event}</span> at {next.time}
-            </p>
-          )}
-        </div>
-      )}
 
       {schedule.length === 0 ? (
         <p className="py-6 text-sm text-[#64748B] dark:text-[#94A3B8]">
