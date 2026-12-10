@@ -2546,12 +2546,7 @@ export default function AdminPage() {
   return (
     <div className="admin-console page-shell pb-[calc(5.25rem+env(safe-area-inset-bottom))] md:pb-12">
       <header className="page-hero">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <h1 className="page-title">LAMT Admin Panel</h1>
-          <span className="border-2 border-[#0F2439] bg-[#0F2439] px-2 py-0.5 text-[11px] font-extrabold uppercase tracking-[0.14em] text-[#FFD100]">
-            OPS
-          </span>
-        </div>
+        <h1 className="page-title">LAMT Admin Panel</h1>
         {currentUser && (
           <p className="mt-3 text-sm text-[var(--color-text-muted)]">
             Signed in as <span className="font-extrabold text-[var(--color-text)]">{currentUser.name}</span> ({currentUser.role})
